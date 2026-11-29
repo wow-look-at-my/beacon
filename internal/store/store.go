@@ -2,6 +2,8 @@
 // restart keeps acks, silences and the record of what fired.
 package store
 
+import _ "embed"
+
 import (
 	"database/sql"
 	"encoding/json"
@@ -12,25 +14,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schema = `
-CREATE TABLE IF NOT EXISTS alerts (
-	id   TEXT PRIMARY KEY,
-	data TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS history (
-	seq      INTEGER PRIMARY KEY AUTOINCREMENT,
-	time     INTEGER NOT NULL,
-	kind     TEXT NOT NULL,
-	alert_id TEXT NOT NULL,
-	note     TEXT NOT NULL,
-	data     TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS history_alert ON history(alert_id);
-CREATE TABLE IF NOT EXISTS kv (
-	key   TEXT PRIMARY KEY,
-	value TEXT NOT NULL
-);
-`
+//go:embed schema.sql
+var schema string
 
 // Store is an open state database.
 type Store struct{ db *sql.DB }
