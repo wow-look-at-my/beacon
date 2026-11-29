@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/wow-look-at-my/tray-tool/internal/alert"
+	"github.com/wow-look-at-my/tray-tool/internal/objc"
+	"github.com/wow-look-at-my/tray-tool/internal/paths"
 )
 
 // macNotifier runs terminal-notifier when it is on PATH.
@@ -17,8 +19,24 @@ type macNotifier struct {
 	tn string
 }
 
-// newMac picks terminal-notifier or osascript.
+// newMac prefers the native notification center. The helper tools show an
+// alert that the system does not confirm, and they are the whole backend
+// where the native one cannot start.
 func newMac() (Notifier, error) {
+	tools, toolsErr := newMacTools()
+	if !objc.Available() {
+		return tools, toolsErr
+	}
+	u, err := newUserNotifier(paths.ConfigDir(), tools)
+	if err != nil {
+		slog.Error("native macOS notifications cannot start; using the helper tools", "err", err)
+		return tools, toolsErr
+	}
+	return u, nil
+}
+
+// newMacTools picks terminal-notifier or osascript.
+func newMacTools() (Notifier, error) {
 	if p, err := exec.LookPath("terminal-notifier"); err == nil {
 		return &macNotifier{tn: p}, nil
 	}

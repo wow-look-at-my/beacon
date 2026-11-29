@@ -11,3 +11,7 @@ func rawCall(uintptr, *[8]uintptr, *[4]float64, uintptr) uintptr {
 }
 
 func actionStubAddr() uintptr { return 0 }
+
+func bundleIDStubAddr() uintptr { return 0 }
+
+func noteStubAddrs() (activated, delivered, present uintptr) { return 0, 0, 0 }

@@ -105,6 +105,10 @@ func callOnStack(c *ccall)
 // actionStubAddr returns the address of actionStub, a method in call_arm64.s that only AppKit calls.
 func actionStubAddr() uintptr
 
+func bundleIDStubAddr() uintptr
+
+func noteStubAddrs() (activated, delivered, present uintptr)
+
 //go:linkname runtimeEntersyscall runtime.entersyscall
 func runtimeEntersyscall()
 

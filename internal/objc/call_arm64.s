@@ -67,3 +67,109 @@ TEXT ·actionStubAddr(SB),NOSPLIT,$0-8
 	MOVD	$·actionStub(SB), R0
 	MOVD	R0, ret+0(FP)
 	RET
+
+// NSString *bundleIDStub(NSBundle *self, SEL _cmd)
+//
+// Replaces -[NSBundle bundleIdentifier]. The main bundle answers with the
+// identifier in stubBundleID. Every other bundle gets the original method.
+TEXT ·bundleIDStub(SB),NOSPLIT|NOFRAME,$0
+	MOVD	·stubMainBundle(SB), R9
+	CMP	R9, R0
+	BNE	original
+	MOVD	·stubBundleID(SB), R0
+	RET
+original:
+	MOVD	·stubBundleIDOrig(SB), R12
+	JMP	(R12)
+
+// func bundleIDStubAddr() uintptr
+TEXT ·bundleIDStubAddr(SB),NOSPLIT,$0-8
+	MOVD	$·bundleIDStub(SB), R0
+	MOVD	R0, ret+0(FP)
+	RET
+
+// void noteActivatedStub(id self, SEL _cmd, id center, id notification)
+//
+// The delegate method for a click on a notification. It writes 16 bytes to
+// the notification pipe: the activation type, then the hash of the
+// notification's identifier.
+TEXT ·noteActivatedStub(SB),NOSPLIT|NOFRAME,$0
+	SUB	$64, RSP
+	MOVD	R19, 16(RSP)
+	MOVD	R20, 24(RSP)
+	MOVD	R29, 32(RSP)
+	MOVD	R30, 40(RSP)
+	MOVD	R3, R19
+	MOVD	R19, R0
+	MOVD	·stubSelActivationType(SB), R1
+	MOVD	·stubMsgSend(SB), R12
+	BL	(R12)
+	MOVD	R0, R20
+	MOVD	R19, R0
+	MOVD	·stubSelIdentifier(SB), R1
+	MOVD	·stubMsgSend(SB), R12
+	BL	(R12)
+	MOVD	·stubSelHash(SB), R1
+	MOVD	·stubMsgSend(SB), R12
+	BL	(R12)
+	MOVD	R20, 0(RSP)
+	MOVD	R0, 8(RSP)
+	MOVD	·stubNoteFD(SB), R0
+	MOVD	RSP, R1
+	MOVD	$16, R2
+	MOVD	·stubWrite(SB), R12
+	BL	(R12)
+	MOVD	16(RSP), R19
+	MOVD	24(RSP), R20
+	MOVD	32(RSP), R29
+	MOVD	40(RSP), R30
+	ADD	$64, RSP
+	RET
+
+// void noteDeliveredStub(id self, SEL _cmd, id center, id notification)
+//
+// The delegate method for a notification that the system showed. It writes
+// the same record as noteActivatedStub, with noteDelivered as the type.
+TEXT ·noteDeliveredStub(SB),NOSPLIT|NOFRAME,$0
+	SUB	$64, RSP
+	MOVD	R19, 16(RSP)
+	MOVD	R29, 32(RSP)
+	MOVD	R30, 40(RSP)
+	MOVD	R3, R0
+	MOVD	·stubSelIdentifier(SB), R1
+	MOVD	·stubMsgSend(SB), R12
+	BL	(R12)
+	MOVD	·stubSelHash(SB), R1
+	MOVD	·stubMsgSend(SB), R12
+	BL	(R12)
+	MOVD	$100, R9
+	MOVD	R9, 0(RSP)
+	MOVD	R0, 8(RSP)
+	MOVD	·stubNoteFD(SB), R0
+	MOVD	RSP, R1
+	MOVD	$16, R2
+	MOVD	·stubWrite(SB), R12
+	BL	(R12)
+	MOVD	16(RSP), R19
+	MOVD	32(RSP), R29
+	MOVD	40(RSP), R30
+	ADD	$64, RSP
+	RET
+
+// BOOL notePresentStub(id self, SEL _cmd, id center, id notification)
+//
+// The delegate method that lets a notification show while beacon is the
+// active application.
+TEXT ·notePresentStub(SB),NOSPLIT|NOFRAME,$0
+	MOVD	$1, R0
+	RET
+
+// func noteStubAddrs() (activated, delivered, present uintptr)
+TEXT ·noteStubAddrs(SB),NOSPLIT,$0-24
+	MOVD	$·noteActivatedStub(SB), R0
+	MOVD	R0, activated+0(FP)
+	MOVD	$·noteDeliveredStub(SB), R0
+	MOVD	R0, delivered+8(FP)
+	MOVD	$·notePresentStub(SB), R0
+	MOVD	R0, present+16(FP)
+	RET

@@ -38,7 +38,7 @@ func TestMacTerminalNotifier(t *testing.T) {
 		t.Skip("a real terminal-notifier is on the fixed part of PATH")
 	}
 	log := fakeTools(t, "terminal-notifier", "osascript")
-	n, err := newMac()
+	n, err := newMacTools()
 	require.NoError(t, err)
 	assert.Contains(t, n.Describe(), "terminal-notifier")
 	assert.Nil(t, n.Actions())
@@ -77,7 +77,7 @@ func TestMacTerminalNotifier(t *testing.T) {
 
 func TestMacOsascriptFallback(t *testing.T) {
 	log := fakeTools(t, "osascript")
-	n, err := newMac()
+	n, err := newMacTools()
 	require.NoError(t, err)
 	assert.Contains(t, n.Describe(), "cannot be retracted")
 
@@ -95,7 +95,7 @@ func TestMacOsascriptFallback(t *testing.T) {
 
 func TestMacNoTool(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	_, err := newMac()
+	_, err := newMacTools()
 	require.ErrorContains(t, err, "neither terminal-notifier nor osascript")
 }
 
