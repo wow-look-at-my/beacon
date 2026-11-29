@@ -1,5 +1,3 @@
-//go:build linux
-
 package tray
 
 import (
@@ -7,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +16,9 @@ import (
 )
 
 func privateBus(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the StatusNotifierItem tray is the Linux backend; the macOS backend has its own tests")
+	}
 	cmd := exec.Command("dbus-daemon", "--session", "--nofork", "--print-address=1")
 	out, err := cmd.StdoutPipe()
 	require.NoError(t, err)
@@ -60,7 +62,7 @@ func TestSystrayMenuOverDBus(t *testing.T) {
 	ready := make(chan UI, 1)
 	done := make(chan struct{})
 	go func() {
-		RunUI(func(ui UI) { ready <- ui })
+		assert.NoError(t, RunUI(func(ui UI) { ready <- ui }))
 		close(done)
 	}()
 	var ui UI

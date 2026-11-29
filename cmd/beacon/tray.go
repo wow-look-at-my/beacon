@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -27,12 +26,9 @@ daemon (--server http://host:7777 --token-file ...) and they share one
 state: an ack on the laptop retracts the notification on the desktop.
 
 Linux needs a StatusNotifierItem host. On GNOME that is the AppIndicator
-extension. A macOS build needs cgo for the menu bar.`,
+extension. On macOS the menu bar item runs through the system osascript.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
-		if !tray.Supported {
-			return errors.New("this build has no tray support; on macOS, build on a Mac with cgo enabled (go-toolchain --cgo)")
-		}
 		release, err := tray.Lock(filepath.Join(filepath.Dir(paths.Socket()), fmt.Sprintf("beacon-tray-%d.lock", os.Getuid())))
 		if err != nil {
 			return err
@@ -58,10 +54,9 @@ extension. A macOS build needs cgo for the menu bar.`,
 			<-ctx.Done()
 			tray.Quit()
 		}()
-		tray.RunUI(func(ui tray.UI) {
+		return tray.RunUI(func(ui tray.UI) {
 			tray.New(c, n, ui, tray.Quit).Run(ctx)
 		})
-		return nil
 	},
 }
 

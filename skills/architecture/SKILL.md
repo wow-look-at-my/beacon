@@ -58,7 +58,16 @@ tray menu / CLI ──HTTP (ack, silence, pause, ...)──> server
 
 ## Platforms
 
-`fyne.io/systray` is pure Go on Linux and needs cgo on macOS. `internal/tray/systray.go` builds for `linux || (darwin && cgo)`. Other builds get `systray_none.go`, and `beacon tray` says it needs a cgo build. The rest of beacon builds with `CGO_ENABLED=0` everywhere.
+beacon ships as one Actually Portable Executable, built with `GOOS=cosmo` and no cgo. The same file runs on Linux and macOS. Under cosmo the `linux` build tag is always on and the `darwin` tag never is, and `runtime.GOOS` names the host. So every platform choice is a `runtime.GOOS` switch at run time.
+
+| Host | Tray | Notifications |
+| --- | --- | --- |
+| Linux | `fyne.io/systray`: a StatusNotifierItem over D-Bus, pure Go (`systray.go`) | `org.freedesktop.Notifications` over D-Bus (`notify/dbus.go`) |
+| macOS | `macbar.js`, a JXA script that the system `osascript` runs. `macbar.go` sends it JSON lines on stdin and reads clicks on stdout. | terminal-notifier, else `osascript` (`notify/mac.go`) |
+
+The kernel cannot exec an APE directly, so `install` writes `/bin/sh <path> ...` into the systemd unit, the autostart entry and the LaunchAgents.
+
+CI runs the same suite on `ubuntu-latest` and `macos-latest`. A test for one host skips on the other.
 
 ## Tests
 

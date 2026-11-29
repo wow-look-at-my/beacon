@@ -1,7 +1,3 @@
-//go:build darwin
-
-// darwin.go holds macNotifier.
-
 package notify
 
 import (
@@ -17,8 +13,8 @@ type macNotifier struct {
 	tn string
 }
 
-// New picks terminal-notifier or osascript.
-func New() (Notifier, error) {
+// newMac picks terminal-notifier or osascript.
+func newMac() (Notifier, error) {
 	if p, err := exec.LookPath("terminal-notifier"); err == nil {
 		return &macNotifier{tn: p}, nil
 	}

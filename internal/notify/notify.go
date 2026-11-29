@@ -3,6 +3,9 @@
 package notify
 
 import (
+	"fmt"
+	"runtime"
+
 	"github.com/wow-look-at-my/tray-tool/internal/alert"
 )
 
@@ -30,6 +33,18 @@ type Notifier interface {
 	// Describe says which backend runs and what it cannot do.
 	Describe() string
 	Close() error
+}
+
+// New picks the backend for the host this process runs on. One binary runs on
+// Linux and macOS, so the choice is made at run time and not by a build tag.
+func New() (Notifier, error) {
+	switch runtime.GOOS {
+	case "linux":
+		return newDBus()
+	case "darwin":
+		return newMac()
+	}
+	return nil, fmt.Errorf("desktop notifications are not supported on %s", runtime.GOOS)
 }
 
 // AppName is the application name that notifications carry.

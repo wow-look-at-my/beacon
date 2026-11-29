@@ -15,12 +15,12 @@ func TestLinuxPlan(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, p.Files, 3)
 	assert.Equal(t, "/h/.config/systemd/user/beacon.service", p.Files[0].Path)
-	assert.Contains(t, string(p.Files[0].Body), `ExecStart="/opt/my apps/beacon" daemon --listen :7777`)
+	assert.Contains(t, string(p.Files[0].Body), `ExecStart=/bin/sh "/opt/my apps/beacon" daemon --listen :7777`, "an APE starts through a shell")
 	assert.Equal(t, "/h/.config/autostart/beacon-tray.desktop", p.Files[1].Path)
-	assert.Contains(t, string(p.Files[1].Body), `Exec="/opt/my apps/beacon" tray`)
+	assert.Contains(t, string(p.Files[1].Body), `Exec=/bin/sh "/opt/my apps/beacon" tray`)
 	assert.Equal(t, "/h/.local/share/applications/beacon.desktop", p.Files[2].Path)
 	assert.Equal(t, []string{"systemctl", "--user", "enable", "--now", "beacon.service"}, p.Commands[1])
-	assert.Equal(t, [][]string{{"/opt/my apps/beacon", "tray"}}, p.Spawn)
+	assert.Equal(t, [][]string{{"/bin/sh", "/opt/my apps/beacon", "tray"}}, p.Spawn)
 }
 
 func TestTrayOnlyPlan(t *testing.T) {
@@ -28,7 +28,7 @@ func TestTrayOnlyPlan(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, p.Files, 2)
 	assert.Empty(t, p.Commands)
-	assert.Contains(t, string(p.Files[0].Body), "Exec=/b tray --server http://desk:7777")
+	assert.Contains(t, string(p.Files[0].Body), "Exec=/bin/sh /b tray --server http://desk:7777")
 }
 
 func TestDarwinPlan(t *testing.T) {
@@ -38,6 +38,8 @@ func TestDarwinPlan(t *testing.T) {
 	assert.Equal(t, "/Users/m/Library/LaunchAgents/io.beacon.daemon.plist", p.Files[0].Path)
 	tray := string(p.Files[1].Body)
 	assert.Contains(t, tray, "<string>io.beacon.tray</string>")
+	assert.Contains(t, tray, "<string>/bin/sh</string>\n\t\t<string>/usr/local/bin/beacon</string>\n\t\t<string>tray</string>")
+	assert.Contains(t, tray, "/opt/homebrew/bin", "launchd gives no Homebrew PATH")
 	assert.Contains(t, tray, "<string>/a&amp;b</string>")
 	assert.Contains(t, tray, "/Users/m/Library/Logs/io.beacon.tray.log")
 	assert.Len(t, p.Commands, 4)

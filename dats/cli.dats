@@ -61,6 +61,7 @@ tests:
 	  outputs:
 		stdout:
 			- "beacon.service"
+			- "ExecStart=/bin/sh "
 			- "daemon --listen :7777"
 			- "beacon-tray.desktop"
 
