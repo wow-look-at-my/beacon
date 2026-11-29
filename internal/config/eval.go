@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	apidsl "github.com/wow-look-at-my/api-dsl"
+	"github.com/wow-look-at-my/go-containers/set"
 	"github.com/wow-look-at-my/tray-tool/internal/alert"
 )
 
@@ -99,16 +100,16 @@ func (r *Rule) Evaluate(data any) ([]alert.Instance, error) {
 		return nil, err
 	}
 	var out []alert.Instance
-	seen := map[string]bool{}
+	seen := set.New[string]()
 	for _, it := range items {
 		inst, ok, err := r.Instance(it)
 		if err != nil {
 			return nil, err
 		}
-		if !ok || seen[inst.Key] {
+		if !ok || seen.Contains(inst.Key) {
 			continue
 		}
-		seen[inst.Key] = true
+		seen.Add(inst.Key)
 		out = append(out, inst)
 	}
 	return out, nil

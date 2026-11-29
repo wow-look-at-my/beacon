@@ -12,6 +12,7 @@ import (
 	"time"
 
 	apidsl "github.com/wow-look-at-my/api-dsl"
+	"github.com/wow-look-at-my/go-containers/set"
 	"github.com/wow-look-at-my/tray-tool/internal/alert"
 )
 
@@ -112,7 +113,7 @@ func Parse(src []byte) (*Config, error) {
 		return nil, err
 	}
 	c := &Config{}
-	names := map[string]bool{}
+	names := set.New[string]()
 	for _, n := range root.Children() {
 		switch n.Name() {
 		case "check":
@@ -120,20 +121,20 @@ func Parse(src []byte) (*Config, error) {
 			if err != nil {
 				return nil, err
 			}
-			if names[ch.Name] {
+			if names.Contains(ch.Name) {
 				return nil, fmt.Errorf("duplicate source name %q", ch.Name)
 			}
-			names[ch.Name] = true
+			names.Add(ch.Name)
 			c.Checks = append(c.Checks, ch)
 		case "stream":
 			st, err := parseStream(n)
 			if err != nil {
 				return nil, err
 			}
-			if names[st.Name] {
+			if names.Contains(st.Name) {
 				return nil, fmt.Errorf("duplicate source name %q", st.Name)
 			}
-			names[st.Name] = true
+			names.Add(st.Name)
 			c.Streams = append(c.Streams, st)
 		case "quiet":
 			q, err := parseQuiet(n)
@@ -195,7 +196,7 @@ func runOf(n *apidsl.Node) (string, error) {
 
 func parseRules(n *apidsl.Node, stream bool) ([]*Rule, error) {
 	var rules []*Rule
-	names := map[string]bool{}
+	names := set.New[string]()
 	for _, c := range n.Children() {
 		switch c.Name() {
 		case "run":
@@ -205,10 +206,10 @@ func parseRules(n *apidsl.Node, stream bool) ([]*Rule, error) {
 			if err != nil {
 				return nil, fmt.Errorf("<%s name=%q>: %w", n.Name(), n.Attr("name"), err)
 			}
-			if names[r.Name] {
+			if names.Contains(r.Name) {
 				return nil, fmt.Errorf("<%s name=%q>: duplicate alert name %q", n.Name(), n.Attr("name"), r.Name)
 			}
-			names[r.Name] = true
+			names.Add(r.Name)
 			rules = append(rules, r)
 		default:
 			return nil, fmt.Errorf("<%s name=%q>: unknown element <%s>", n.Name(), n.Attr("name"), c.Name())
@@ -359,12 +360,12 @@ func parseRule(n *apidsl.Node, stream bool) (*Rule, error) {
 	if !stream {
 		r.TTL = 0
 	}
-	seen := map[string]bool{}
+	seen := set.New[string]()
 	for _, c := range n.Children() {
-		if seen[c.Name()] {
+		if seen.Contains(c.Name()) {
 			return nil, fmt.Errorf("<alert name=%q>: <%s> is set more than once", r.Name, c.Name())
 		}
-		seen[c.Name()] = true
+		seen.Add(c.Name())
 		s, err := apidsl.CompileTextElem(c)
 		if err != nil {
 			return nil, fmt.Errorf("<alert name=%q>: %w", r.Name, err)
