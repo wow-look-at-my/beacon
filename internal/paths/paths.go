@@ -57,13 +57,20 @@ func StateFile() string { return filepath.Join(StateDir(), "state.db") }
 // TokenFile holds the bearer token for TCP clients.
 func TokenFile() string { return filepath.Join(ConfigDir(), "token") }
 
-// Socket is the daemon's unix socket. Only the user can open it.
-func Socket() string {
-	if s := os.Getenv("BEACON_SOCKET"); s != "" {
+// IPCName is the go-ipc name that the daemon listens on. The name holds the
+// user ID, because every user of a host shares one name space.
+func IPCName() string {
+	if s := os.Getenv("BEACON_IPC"); s != "" {
 		return s
 	}
+	return fmt.Sprintf("beacon-%d", os.Getuid())
+}
+
+// TrayLock is the file that keeps a user to one tray.
+func TrayLock() string {
+	dir := os.TempDir()
 	if d := os.Getenv("XDG_RUNTIME_DIR"); d != "" && runtime.GOOS != "darwin" {
-		return filepath.Join(d, "beacon.sock")
+		dir = d
 	}
-	return filepath.Join(os.TempDir(), fmt.Sprintf("beacon-%d.sock", os.Getuid()))
+	return filepath.Join(dir, fmt.Sprintf("beacon-tray-%d.lock", os.Getuid()))
 }

@@ -9,7 +9,7 @@ tests:
 	  exit: 0
 	  outputs:
 		stdout:
-			- "socket "
+			- "ipc "
 			- "config "
 
 	- desc: the example monitor file passes config check
@@ -34,11 +34,11 @@ tests:
 			- "unknown element <checks>"
 
 	- desc: emit with no daemon fails loudly
-	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" --server unix:/nonexistent/b.sock emit hello'
+	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" --server ipc:bcn-nobody-listens emit hello'
 	  exit: 1
 	  outputs:
 		stderr:
-			- "connect to daemon"
+			- "no daemon answers on ipc:bcn-nobody-listens"
 
 	- desc: emit with no title fails
 	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" emit --key k'

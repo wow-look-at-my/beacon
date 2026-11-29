@@ -39,7 +39,7 @@ func start(t *testing.T, monitor string) *fixture {
 	dir, err := os.MkdirTemp("", "bcn")
 	require.NoError(t, err)
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	f := &fixture{dir: dir, sock: filepath.Join(dir, "s.sock"), cfg: filepath.Join(dir, "monitor.xml"), addr: freePort(t), token: "secret"}
+	f := &fixture{dir: dir, sock: "bcn-" + filepath.Base(dir), cfg: filepath.Join(dir, "monitor.xml"), addr: freePort(t), token: "secret"}
 	if monitor != "" {
 		require.NoError(t, os.WriteFile(f.cfg, []byte(monitor), 0o600))
 	}
@@ -48,7 +48,7 @@ func start(t *testing.T, monitor string) *fixture {
 }
 
 func (f *fixture) run(t *testing.T) {
-	d, err := New(Options{ConfigPath: f.cfg, StatePath: filepath.Join(f.dir, "state", "s.db"), Socket: f.sock, Listen: f.addr, Token: f.token, Tick: 20 * time.Millisecond})
+	d, err := New(Options{ConfigPath: f.cfg, StatePath: filepath.Join(f.dir, "state", "s.db"), IPCName: f.sock, Listen: f.addr, Token: f.token, Tick: 20 * time.Millisecond})
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	f.cancel = cancel
@@ -69,7 +69,7 @@ func (f *fixture) stop() {
 }
 
 func (f *fixture) local(t *testing.T) *client.Client {
-	c, err := client.New("unix:"+f.sock, "")
+	c, err := client.New("ipc:"+f.sock, "")
 	require.NoError(t, err)
 	return c
 }
@@ -205,14 +205,15 @@ func TestChecksReloadAndRestart(t *testing.T) {
 
 func TestSecondDaemonRefused(t *testing.T) {
 	f := start(t, "")
-	_, err := ListenSocket(f.sock)
+	_, err := ListenLocal(f.sock)
 	require.ErrorContains(t, err, "another daemon")
 
-	stale := filepath.Join(f.dir, "stale.sock")
-	require.NoError(t, os.WriteFile(stale, nil, 0o600))
-	l, err := ListenSocket(stale)
-	require.NoError(t, err)
+	f.stop()
+	l, err := ListenLocal(f.sock)
+	require.NoError(t, err, "the name is free again when the daemon is gone")
 	l.Close()
+	_, err = ListenLocal("bad/name")
+	require.Error(t, err)
 }
 
 func TestOptionErrors(t *testing.T) {
@@ -245,14 +246,18 @@ func TestClientAddresses(t *testing.T) {
 	_, err := client.New("http://host:1", "")
 	require.ErrorContains(t, err, "token is required")
 	_, err = client.New("ftp://host", "")
-	require.ErrorContains(t, err, "want unix:")
-	_, err = client.New("unix:", "")
-	require.ErrorContains(t, err, "empty")
-	c, err := client.New("/tmp/x.sock", "")
+	require.ErrorContains(t, err, "want ipc:")
+	_, err = client.New("ipc:", "")
+	require.ErrorContains(t, err, "want ipc:")
+	_, err = client.New("/tmp/x.sock", "")
+	require.ErrorContains(t, err, "want ipc:")
+	c, err := client.New(fmt.Sprintf("ipc:bcn-nobody-%d", os.Getpid()), "")
 	require.NoError(t, err)
 	assert.Equal(t, "local", c.Name)
+	start := time.Now()
 	_, err = c.State(context.Background())
-	require.ErrorContains(t, err, "connect to daemon")
+	require.ErrorContains(t, err, "no daemon answers", "a command with no daemon fails; it does not hang")
+	assert.Less(t, time.Since(start), 3*client.DialTimeout)
 }
 
 func TestEventDecoding(t *testing.T) {

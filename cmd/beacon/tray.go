@@ -29,7 +29,7 @@ Linux needs a StatusNotifierItem host. On GNOME that is the AppIndicator
 extension. On macOS the icon is a native menu bar item.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
-		release, err := tray.Lock(filepath.Join(filepath.Dir(paths.Socket()), fmt.Sprintf("beacon-tray-%d.lock", os.Getuid())))
+		release, err := tray.Lock(paths.TrayLock())
 		if err != nil {
 			return err
 		}

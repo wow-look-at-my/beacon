@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	ipc "github.com/wow-look-at-my/go-ipc"
 	"github.com/wow-look-at-my/tray-tool/internal/alert"
 	"github.com/wow-look-at-my/tray-tool/internal/config"
 	"github.com/wow-look-at-my/tray-tool/internal/runner"
@@ -27,7 +28,8 @@ import (
 type Options struct {
 	ConfigPath string
 	StatePath  string
-	Socket     string
+	// IPCName is the go-ipc name for clients on this machine.
+	IPCName string
 	// Listen is a TCP address for other machines. Empty means none.
 	Listen  string
 	Token   string
@@ -119,27 +121,15 @@ func (d *Daemon) Server() *server.Server {
 	return &server.Server{Eng: d.Eng, Store: d.Store, Runner: d.Runner, Hub: d.Hub, Reload: d.Reload, Now: time.Now}
 }
 
-// ListenSocket opens the unix socket. A stale socket file is removed. A
-// live one means another daemon runs, and that is an error.
-func ListenSocket(path string) (net.Listener, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, err
+// ListenLocal opens the go-ipc listener that local trays and commands
+// dial. go-ipc replaces what a dead daemon left behind. A live daemon on
+// the name is an error.
+func ListenLocal(name string) (net.Listener, error) {
+	l, err := ipc.ListenStream(name)
+	if errors.Is(err, ipc.ErrInUse) {
+		return nil, fmt.Errorf("another daemon already listens on ipc:%s", name)
 	}
-	if _, err := os.Stat(path); err == nil {
-		if c, err := net.DialTimeout("unix", path, time.Second); err == nil {
-			c.Close()
-			return nil, fmt.Errorf("another daemon already listens on %s", path)
-		}
-		if err := os.Remove(path); err != nil {
-			return nil, err
-		}
-	}
-	l, err := net.Listen("unix", path)
 	if err != nil {
-		return nil, err
-	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		l.Close()
 		return nil, err
 	}
 	return l, nil
@@ -157,15 +147,14 @@ func (d *Daemon) Run(ctx context.Context) error {
 	errc := make(chan error, 2)
 	var servers []*http.Server
 
-	ul, err := ListenSocket(d.opts.Socket)
+	ul, err := ListenLocal(d.opts.IPCName)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(d.opts.Socket)
 	us := &http.Server{Handler: srv.Handler(""), ReadHeaderTimeout: 10 * time.Second}
 	servers = append(servers, us)
 	go func() { errc <- us.Serve(ul) }()
-	slog.Info("listening", "socket", d.opts.Socket)
+	slog.Info("listening", "ipc", d.opts.IPCName)
 
 	if d.opts.Listen != "" {
 		tl, err := net.Listen("tcp", d.opts.Listen)

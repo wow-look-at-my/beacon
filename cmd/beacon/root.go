@@ -27,7 +27,7 @@ var conn struct {
 
 func init() {
 	pf := rootCmd.PersistentFlags()
-	pf.StringVar(&conn.server, "server", "", "daemon address: unix:/path or http(s)://host:port (env BEACON_SERVER; default the local socket)")
+	pf.StringVar(&conn.server, "server", "", "daemon address: ipc:<name> or http(s)://host:port (env BEACON_SERVER; default the local daemon)")
 	pf.StringVar(&conn.token, "token", "", "bearer token for a TCP daemon (env BEACON_TOKEN)")
 	pf.StringVar(&conn.tokenFile, "token-file", "", "file that holds the bearer token for a TCP daemon")
 }
@@ -39,7 +39,7 @@ func serverAddr() string {
 	if s := os.Getenv("BEACON_SERVER"); s != "" {
 		return s
 	}
-	return "unix:" + paths.Socket()
+	return "ipc:" + paths.IPCName()
 }
 
 func clientToken() (string, error) {

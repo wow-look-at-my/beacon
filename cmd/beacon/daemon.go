@@ -15,7 +15,7 @@ import (
 var daemonFlags struct {
 	config  string
 	state   string
-	socket  string
+	ipcName string
 	listen  string
 	tlsCert string
 	tlsKey  string
@@ -25,7 +25,8 @@ var daemonCmd = &cobra.Command{
 	Use:   "daemon",
 	Short: "Run the daemon: checks, alert state, and the API",
 	Long: `Run the daemon. It runs the checks and streams of the monitor file, keeps
-alert state in SQLite, and serves the API on a unix socket.
+alert state in SQLite, and serves the API to this machine over go-ipc
+shared memory.
 
 With --listen it also serves the API over TCP, for trays and CLIs on other
 machines. Every TCP request must carry the token from --token-file (created
@@ -37,7 +38,7 @@ SIGHUP reloads the monitor file.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		f := daemonFlags
-		opts := daemon.Options{ConfigPath: f.config, StatePath: f.state, Socket: f.socket, Listen: f.listen, TLSCert: f.tlsCert, TLSKey: f.tlsKey}
+		opts := daemon.Options{ConfigPath: f.config, StatePath: f.state, IPCName: f.ipcName, Listen: f.listen, TLSCert: f.tlsCert, TLSKey: f.tlsKey}
 		if f.listen != "" {
 			tf := conn.tokenFile
 			if tf == "" {
@@ -75,7 +76,7 @@ func init() {
 	fl := daemonCmd.Flags()
 	fl.StringVar(&daemonFlags.config, "config", paths.ConfigFile(), "monitor file")
 	fl.StringVar(&daemonFlags.state, "state", paths.StateFile(), "state database")
-	fl.StringVar(&daemonFlags.socket, "socket", paths.Socket(), "unix socket")
+	fl.StringVar(&daemonFlags.ipcName, "ipc", paths.IPCName(), "go-ipc name that local clients dial")
 	fl.StringVar(&daemonFlags.listen, "listen", "", "also serve over TCP at this address, such as :7777")
 	fl.StringVar(&daemonFlags.tlsCert, "tls-cert", "", "TLS certificate for --listen")
 	fl.StringVar(&daemonFlags.tlsKey, "tls-key", "", "TLS key for --listen")

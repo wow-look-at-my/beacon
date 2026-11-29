@@ -81,6 +81,7 @@ func (n *fakeNotifier) counts() (int, int) {
 }
 
 type rig struct {
+	dir    string
 	sock   string
 	c      *client.Client
 	ui     *fakeUI
@@ -91,7 +92,7 @@ type rig struct {
 }
 
 func startDaemon(t *testing.T, dir, sock string) func() {
-	d, err := daemon.New(daemon.Options{ConfigPath: filepath.Join(dir, "none.xml"), StatePath: filepath.Join(dir, "s.db"), Socket: sock, Tick: 20 * time.Millisecond})
+	d, err := daemon.New(daemon.Options{ConfigPath: filepath.Join(dir, "none.xml"), StatePath: filepath.Join(dir, "s.db"), IPCName: sock, Tick: 20 * time.Millisecond})
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -103,10 +104,10 @@ func newRig(t *testing.T) *rig {
 	dir, err := os.MkdirTemp("", "bcn")
 	require.NoError(t, err)
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	r := &rig{sock: filepath.Join(dir, "s.sock"), ui: &fakeUI{}, n: &fakeNotifier{actions: make(chan notify.Action, 4)}, opened: make(chan string, 4)}
+	r := &rig{dir: dir, sock: "bcn-" + filepath.Base(dir), ui: &fakeUI{}, n: &fakeNotifier{actions: make(chan notify.Action, 4)}, opened: make(chan string, 4)}
 	r.stopD = startDaemon(t, dir, r.sock)
 	t.Cleanup(func() { r.stopD() })
-	r.c, err = client.New("unix:"+r.sock, "")
+	r.c, err = client.New("ipc:"+r.sock, "")
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { _, err := r.c.State(context.Background()); return err == nil }, 5*time.Second, 10*time.Millisecond)
 	r.tray = New(r.c, r.n, r.ui, func() {})
@@ -200,7 +201,7 @@ func TestTrayReconnectRepopsPages(t *testing.T) {
 	r.tray.mu.Lock()
 	r.tray.shown = map[string]bool{}
 	r.tray.mu.Unlock()
-	r.stopD = startDaemon(t, filepath.Dir(r.sock), r.sock)
+	r.stopD = startDaemon(t, r.dir, r.sock)
 	require.Eventually(t, func() bool { s, _ := r.n.counts(); return s == 2 }, 10*time.Second, 20*time.Millisecond, "an unseen page pops again after a reconnect")
 }
 

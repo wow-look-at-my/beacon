@@ -57,7 +57,7 @@ var configPathCmd = &cobra.Command{
 	Short: "Print where beacon keeps its files",
 	Args:  cobra.NoArgs,
 	Run: func(cmd *cobra.Command, _ []string) {
-		printf(cmd, "config  %s\nstate   %s\nsocket  %s\ntoken   %s\n", paths.ConfigFile(), paths.StateFile(), paths.Socket(), paths.TokenFile())
+		printf(cmd, "config  %s\nstate   %s\nipc     %s\ntoken   %s\n", paths.ConfigFile(), paths.StateFile(), paths.IPCName(), paths.TokenFile())
 	},
 }
 
