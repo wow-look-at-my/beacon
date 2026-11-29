@@ -1,0 +1,69 @@
+// call_arm64.s holds the C calls of the Objective-C bridge. Each function
+// here runs only on a macOS arm64 host.
+
+#include "textflag.h"
+
+// func callOnStack(c *ccall)
+//
+// Calls c.fn with the C calling convention on the stack that c.stack names.
+// A goroutine stack is too small for AppKit, so the call must not run there.
+// R19 and R20 are callee-saved in C, so they keep c and the Go stack pointer
+// across the call. The offsets match the ccall struct in bridge_arm64.go.
+TEXT ·callOnStack(SB),NOSPLIT,$0-8
+	MOVD	c+0(FP), R19
+	MOVD	RSP, R20
+	MOVD	144(R19), R9
+	MOVD	R9, RSP
+	MOVD	0(R19), R12
+	MOVD	8(R19), R0
+	MOVD	16(R19), R1
+	MOVD	24(R19), R2
+	MOVD	32(R19), R3
+	MOVD	40(R19), R4
+	MOVD	48(R19), R5
+	MOVD	56(R19), R6
+	MOVD	64(R19), R7
+	FMOVD	72(R19), F0
+	FMOVD	80(R19), F1
+	FMOVD	88(R19), F2
+	FMOVD	96(R19), F3
+	BL	(R12)
+	MOVD	R20, RSP
+	MOVD	R0, 136(R19)
+	RET
+
+// void actionStub(id self, SEL _cmd, id sender)
+//
+// The method that every menu item calls on a click. AppKit calls it on the
+// main thread as plain C, so it must not enter Go. It asks the sender for its
+// tag and writes that tag, 8 bytes, to the action pipe. A goroutine reads the
+// pipe. The words it loads are set once, before the class is registered.
+TEXT ·actionStub(SB),NOSPLIT|NOFRAME,$0
+	SUB	$48, RSP
+	MOVD	R19, 16(RSP)
+	MOVD	R29, 24(RSP)
+	MOVD	R30, 32(RSP)
+	MOVD	R2, R0
+	MOVD	·stubSelTag(SB), R1
+	MOVD	·stubMsgSend(SB), R12
+	BL	(R12)
+	MOVD	R0, 0(RSP)
+	MOVD	·stubFD(SB), R0
+	MOVD	RSP, R1
+	MOVD	$8, R2
+	MOVD	·stubWrite(SB), R12
+	BL	(R12)
+	MOVD	16(RSP), R19
+	MOVD	24(RSP), R29
+	MOVD	32(RSP), R30
+	ADD	$48, RSP
+	RET
+
+// func actionStubAddr() uintptr
+//
+// Go code that takes the value of actionStub gets a Go wrapper. C needs the
+// address of the raw function, and only assembly can name that.
+TEXT ·actionStubAddr(SB),NOSPLIT,$0-8
+	MOVD	$·actionStub(SB), R0
+	MOVD	R0, ret+0(FP)
+	RET

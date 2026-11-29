@@ -46,7 +46,7 @@ Run `beacon --help` for the list and `beacon <command> --help` for each one.
 ## Platform notes
 
 - **Linux:** the tray needs a StatusNotifierItem host. On GNOME, that is the AppIndicator extension (`gnome-extensions enable ubuntu-appindicators@ubuntu.com`). The tray tells you when no host runs. Notifications still work without one.
-- **macOS:** the menu bar item runs through the system `osascript`, so nothing extra is needed. Install `terminal-notifier` (`brew install terminal-notifier`) for notifications that can be retracted, opened, and shown during Focus.
+- **macOS:** the menu bar item is a native `NSStatusItem`, made in-process with no cgo and no helper. Apple Silicon only. Install `terminal-notifier` (`brew install terminal-notifier`) for notifications that can be retracted, opened, and shown during Focus.
 
 ## Docs
 

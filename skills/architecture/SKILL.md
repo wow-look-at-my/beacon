@@ -63,7 +63,19 @@ beacon ships as one Actually Portable Executable, built with `GOOS=cosmo` and no
 | Host | Tray | Notifications |
 | --- | --- | --- |
 | Linux | `fyne.io/systray`: a StatusNotifierItem over D-Bus, pure Go (`systray.go`) | `org.freedesktop.Notifications` over D-Bus (`notify/dbus.go`) |
-| macOS | `macbar.js`, a JXA script that the system `osascript` runs. `macbar.go` sends it JSON lines on stdin and reads clicks on stdout. | terminal-notifier, else `osascript` (`notify/mac.go`) |
+| macOS | A native `NSStatusItem` with an `NSMenu`, made in-process through `internal/objc` (`menubar.go`). Apple Silicon only. | terminal-notifier, else `osascript` (`notify/mac.go`) |
+
+## The Objective-C bridge (`internal/objc`)
+
+The bridge calls AppKit from pure Go. It works only inside the arm64 payload on a macOS host.
+
+- **Symbols.** On macOS the APE loader gives the runtime a table of host functions, `runtime.__syslib`. That holds `dlopen` and `dlsym`. `host_arm64.go` reads it through `go:linkname`. Its struct must match the fork's `os_cosmo_arm64.go`.
+- **Calls.** `callOnStack` in `call_arm64.s` switches to a private mapped C stack and calls the function with integer and float registers set. `invoke` wraps it in `runtime.entersyscall` and `runtime.exitsyscall`, as `syscall.Syscall` does, so a call that never returns (the AppKit loop) blocks nothing.
+- **Callbacks.** Go code cannot run when AppKit calls back as plain C. `actionStub` is an assembly method that reads the sender's tag and writes it to a pipe. A goroutine reads the pipe and runs the handler.
+- **Threads.** The status item changes only on the main thread. `tray` locks the main goroutine there in `init`, runs `[NSApp run]` on it, and sends each change with `performSelectorOnMainThread:`.
+- **Limits.** A call passes its arguments in registers only: the limits are in `call`. There are no struct returns.
+
+Notifications stay on terminal-notifier and `osascript`: the native notification APIs refuse a program that has no app bundle.
 
 The kernel cannot exec an APE directly, so `install` writes `/bin/sh <path> ...` into the systemd unit, the autostart entry and the LaunchAgents.
 

@@ -26,7 +26,7 @@ daemon (--server http://host:7777 --token-file ...) and they share one
 state: an ack on the laptop retracts the notification on the desktop.
 
 Linux needs a StatusNotifierItem host. On GNOME that is the AppIndicator
-extension. On macOS the menu bar item runs through the system osascript.`,
+extension. On macOS the icon is a native menu bar item.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		release, err := tray.Lock(filepath.Join(filepath.Dir(paths.Socket()), fmt.Sprintf("beacon-tray-%d.lock", os.Getuid())))

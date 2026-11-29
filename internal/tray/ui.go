@@ -13,6 +13,9 @@ var (
 	quitFn func()
 )
 
+// AppKit accepts its event loop only on the main thread.
+func init() { runtime.LockOSThread() }
+
 func setQuit(f func()) {
 	quitMu.Lock()
 	quitFn = f
@@ -27,7 +30,7 @@ func RunUI(start func(ui UI)) error {
 	case "linux":
 		return runSystray(start)
 	case "darwin":
-		return runMacBar(start)
+		return runMenuBar(start)
 	}
 	return fmt.Errorf("the tray is not supported on %s", runtime.GOOS)
 }
