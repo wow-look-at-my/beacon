@@ -1,7 +1,9 @@
 package notify
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -88,7 +90,12 @@ func runNativeChild(t *testing.T) {
 	started := time.Now()
 	cmd := exec.Command("/bin/sh", os.Args[0], "-test.run=^TestNativeNotification$", "-test.v")
 	cmd.Env = append(os.Environ(), nativeChildEnv+"=1")
-	out, err := cmd.CombinedOutput()
+	var buf bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &buf, &buf
+	require.NoError(t, cmd.Start())
+	pid := cmd.Process.Pid
+	err := cmd.Wait()
+	out := buf.Bytes()
 	if len(out) > 6000 {
 		out = out[:6000]
 	}
@@ -96,7 +103,25 @@ func runNativeChild(t *testing.T) {
 	if err == nil {
 		return
 	}
-	t.Fatalf("the native notification child died: %v\n%s", err, crashReport(started))
+	t.Fatalf("the native notification child died: %v\n%s\n%s\n%s", err, command("sw_vers"), systemLog(pid), crashReport(started))
+}
+
+func command(name string, args ...string) string {
+	out, err := exec.Command(name, args...).CombinedOutput()
+	if len(out) > 9000 {
+		out = out[len(out)-9000:]
+	}
+	if err != nil {
+		return fmt.Sprintf("%s: %v\n%s", name, err, out)
+	}
+	return string(out)
+}
+
+// systemLog returns what the process wrote to the macOS log. A fault inside
+// a system framework states its reason there and nowhere else.
+func systemLog(pid int) string {
+	return "system log of the child:\n" + command("/usr/bin/log", "show", "--last", "2m", "--style", "compact",
+		"--predicate", fmt.Sprintf("processID == %d", pid))
 }
 
 // crashReport returns the start of the crash report that macOS wrote after
@@ -107,7 +132,7 @@ func crashReport(after time.Time) string {
 		return "no crash report: " + err.Error()
 	}
 	dir := filepath.Join(home, "Library", "Logs", "DiagnosticReports")
-	for deadline := time.Now().Add(45 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
 		entries, _ := os.ReadDir(dir)
 		for _, e := range entries {
 			info, err := e.Info()
