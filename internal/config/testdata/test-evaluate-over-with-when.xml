@@ -1,0 +1,5 @@
+<alert name="f" over="runs" key="{{ .id }}" severity="badge" when="{{ eq .conclusion &quot;failure&quot; }}">
+		<title>failed: <value name="name"/></title>
+		<body>run <value name="id"/></body>
+		<open><value name="url"/></open>
+	</alert>

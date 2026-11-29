@@ -1,0 +1,6 @@
+{"runs":[
+		{"id":1,"name":"build","conclusion":"failure","url":"https://x/1"},
+		{"id":2,"name":"lint","conclusion":"success","url":"https://x/2"},
+		{"id":3,"name":"test","conclusion":"failure"},
+		{"id":1,"name":"dup","conclusion":"failure"}
+	]}

@@ -1,5 +1,7 @@
 package config
 
+import _ "embed"
+
 import (
 	"encoding/json"
 	"os"
@@ -43,38 +45,38 @@ func doc(body string) []byte { return []byte("<monitor>" + body + "</monitor>") 
 
 func TestParseErrors(t *testing.T) {
 	cases := map[string]string{
-		"<nope/>":                                       "unknown element <nope>",
-		`<check run="x"><alert severity="page"><title>t</title></alert></check>`: "name= is required",
-		`<check name="a"><alert severity="page"><title>t</title></alert></check>`: "a command is required",
-		`<check name="a" run="x" every="0.5s"><alert severity="page"><title>t</title></alert></check>`: "at least 1s",
-		`<check name="a" run="x" every="soon"><alert severity="page"><title>t</title></alert></check>`: "every=",
-		`<check name="a" run="x" failures="0"><alert severity="page"><title>t</title></alert></check>`: "failures=",
+		"<nope/>": "unknown element <nope>",
+		`<check run="x"><alert severity="page"><title>t</title></alert></check>`:                          "name= is required",
+		`<check name="a"><alert severity="page"><title>t</title></alert></check>`:                         "a command is required",
+		`<check name="a" run="x" every="0.5s"><alert severity="page"><title>t</title></alert></check>`:    "at least 1s",
+		`<check name="a" run="x" every="soon"><alert severity="page"><title>t</title></alert></check>`:    "every=",
+		`<check name="a" run="x" failures="0"><alert severity="page"><title>t</title></alert></check>`:    "failures=",
 		`<check name="a" run="x" decode="ndjson"><alert severity="page"><title>t</title></alert></check>`: "decode=",
-		`<check name="a" run="x" bogus="1"><alert severity="page"><title>t</title></alert></check>`: `unknown attribute "bogus"`,
+		`<check name="a" run="x" bogus="1"><alert severity="page"><title>t</title></alert></check>`:       `unknown attribute "bogus"`,
 		`<check name="a" run="x"/>`: "at least one <alert>",
-		`<check name="a" run="x"><run>y</run><alert severity="page"><title>t</title></alert></check>`: "keep one of them",
-		`<check name="a"><run>y</run><run>z</run><alert severity="page"><title>t</title></alert></check>`: "more than once",
-		`<check name="a" run="x"><alert><title>t</title></alert></check>`: "severity= is required",
-		`<check name="a" run="x"><alert severity="loud"><title>t</title></alert></check>`: "unknown severity",
-		`<check name="a" run="x"><alert severity="page"/></check>`: "<title> is required",
-		`<check name="a" run="x"><alert severity="page" over="x"><title>t</title></alert></check>`: "key= is required",
-		`<check name="a" run="x"><alert severity="page" name="a/b"><title>t</title></alert></check>`: "must not contain /",
-		`<check name="a" run="x"><alert severity="page" name="health"><title>t</title></alert></check>`: "kept for the source health",
-		`<check name="a" run="x"><alert severity="page" ttl="1h"><title>t</title></alert></check>`: `unknown attribute "ttl"`,
-		`<check name="a" run="x"><alert severity="page" for="-1s"><title>t</title></alert></check>`: "must not be negative",
-		`<check name="a" run="x"><alert severity="page"><title>t</title><title>u</title></alert></check>`: "more than once",
-		`<check name="a" run="x"><alert severity="page"><title>t</title><icon/></alert></check>`: "unknown element <icon>",
-		`<check name="a" run="x"><alert severity="page"><title>t</title></alert><alert severity="page"><title>t</title></alert></check>`: "duplicate alert name",
-		`<check name="a" run="x"><foo/></check>`: "unknown element <foo>",
+		`<check name="a" run="x"><run>y</run><alert severity="page"><title>t</title></alert></check>`:                                                                              "keep one of them",
+		`<check name="a"><run>y</run><run>z</run><alert severity="page"><title>t</title></alert></check>`:                                                                          "more than once",
+		`<check name="a" run="x"><alert><title>t</title></alert></check>`:                                                                                                          "severity= is required",
+		`<check name="a" run="x"><alert severity="loud"><title>t</title></alert></check>`:                                                                                          "unknown severity",
+		`<check name="a" run="x"><alert severity="page"/></check>`:                                                                                                                 "<title> is required",
+		`<check name="a" run="x"><alert severity="page" over="x"><title>t</title></alert></check>`:                                                                                 "key= is required",
+		`<check name="a" run="x"><alert severity="page" name="a/b"><title>t</title></alert></check>`:                                                                               "must not contain /",
+		`<check name="a" run="x"><alert severity="page" name="health"><title>t</title></alert></check>`:                                                                            "kept for the source health",
+		`<check name="a" run="x"><alert severity="page" ttl="1h"><title>t</title></alert></check>`:                                                                                 `unknown attribute "ttl"`,
+		`<check name="a" run="x"><alert severity="page" for="-1s"><title>t</title></alert></check>`:                                                                                "must not be negative",
+		`<check name="a" run="x"><alert severity="page"><title>t</title><title>u</title></alert></check>`:                                                                          "more than once",
+		`<check name="a" run="x"><alert severity="page"><title>t</title><icon/></alert></check>`:                                                                                   "unknown element <icon>",
+		`<check name="a" run="x"><alert severity="page"><title>t</title></alert><alert severity="page"><title>t</title></alert></check>`:                                           "duplicate alert name",
+		`<check name="a" run="x"><foo/></check>`:                                                                                                                                   "unknown element <foo>",
 		`<check name="a" run="x"><alert severity="page"><title>t</title></alert></check><stream name="a" run="y"><alert key="k" severity="page"><title>t</title></alert></stream>`: "duplicate source name",
-		`<stream name="s" run="y"><alert severity="page"><title>t</title></alert></stream>`: "key= is required",
-		`<stream name="s" run="y" decode="json"><alert key="k" severity="page"><title>t</title></alert></stream>`: "decode=",
-		`<stream name="s" run="y"><alert key="k" severity="page" for="1m"><title>t</title></alert></stream>`: `unknown attribute "for"`,
-		`<quiet to="08:00"/>`:                  "from= is required",
-		`<quiet from="23:00"/>`:                "to= is required",
-		`<quiet from="25:00" to="08:00"/>`:     "HH:MM",
-		`<quiet from="23:00" to="8am"/>`:       "HH:MM",
-		`<quiet from="08:00" to="08:00"/>`:     "must differ",
+		`<stream name="s" run="y"><alert severity="page"><title>t</title></alert></stream>`:                                                                                        "key= is required",
+		`<stream name="s" run="y" decode="json"><alert key="k" severity="page"><title>t</title></alert></stream>`:                                                                  "decode=",
+		`<stream name="s" run="y"><alert key="k" severity="page" for="1m"><title>t</title></alert></stream>`:                                                                       `unknown attribute "for"`,
+		`<quiet to="08:00"/>`:                           "from= is required",
+		`<quiet from="23:00"/>`:                         "to= is required",
+		`<quiet from="25:00" to="08:00"/>`:              "HH:MM",
+		`<quiet from="23:00" to="8am"/>`:                "HH:MM",
+		`<quiet from="08:00" to="08:00"/>`:              "must differ",
 		`<quiet from="23:00" to="08:00" allow="loud"/>`: "unknown severity",
 	}
 	for body, want := range cases {
@@ -130,17 +132,8 @@ func ruleFrom(t *testing.T, alertXML string) *Rule {
 }
 
 func TestEvaluateOverWithWhen(t *testing.T) {
-	r := ruleFrom(t, `<alert name="f" over="runs" key="{{ .id }}" severity="badge" when="{{ eq .conclusion &quot;failure&quot; }}">
-		<title>failed: <value name="name"/></title>
-		<body>run <value name="id"/></body>
-		<open><value name="url"/></open>
-	</alert>`)
-	data := decode(t, `{"runs":[
-		{"id":1,"name":"build","conclusion":"failure","url":"https://x/1"},
-		{"id":2,"name":"lint","conclusion":"success","url":"https://x/2"},
-		{"id":3,"name":"test","conclusion":"failure"},
-		{"id":1,"name":"dup","conclusion":"failure"}
-	]}`)
+	r := ruleFrom(t, testEvaluateOverWithWhenXml)
+	data := decode(t, testEvaluateOverWithWhenJson)
 	got, err := r.Evaluate(data)
 	require.NoError(t, err)
 	assert.Equal(t, []alert.Instance{
@@ -255,3 +248,9 @@ func TestKnown(t *testing.T) {
 	assert.False(t, c.Known("journal", "other"))
 	assert.False(t, c.Known("nope", "failed"))
 }
+
+//go:embed testdata/test-evaluate-over-with-when.xml
+var testEvaluateOverWithWhenXml string
+
+//go:embed testdata/test-evaluate-over-with-when.json
+var testEvaluateOverWithWhenJson string
