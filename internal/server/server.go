@@ -141,13 +141,7 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	id := r.URL.Query().Get("id")
-	if id != "" {
-		if found, err := s.Eng.Find(id); err == nil {
-			id = found
-		}
-	}
-	evs, err := s.Store.History(id, limit)
+	evs, err := s.Store.History(r.URL.Query().Get("id"), limit)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return

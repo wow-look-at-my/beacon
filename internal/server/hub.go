@@ -2,7 +2,11 @@
 
 package server
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/wow-look-at-my/go-containers/set"
+)
 
 // Message is one item on the event stream. Name is the SSE event name.
 type Message struct {
@@ -16,17 +20,17 @@ const subscriberBuffer = 256
 // Hub fans messages out to every connected client.
 type Hub struct {
 	mu   sync.Mutex
-	subs map[chan Message]struct{}
+	subs set.Set[chan Message]
 }
 
 // NewHub makes an empty hub.
-func NewHub() *Hub { return &Hub{subs: map[chan Message]struct{}{}} }
+func NewHub() *Hub { return &Hub{subs: set.New[chan Message]()} }
 
 // Subscribe adds a client. The channel closes when the hub drops it.
 func (h *Hub) Subscribe() chan Message {
 	ch := make(chan Message, subscriberBuffer)
 	h.mu.Lock()
-	h.subs[ch] = struct{}{}
+	h.subs.Add(ch)
 	h.mu.Unlock()
 	return ch
 }
@@ -35,8 +39,8 @@ func (h *Hub) Subscribe() chan Message {
 func (h *Hub) Unsubscribe(ch chan Message) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if _, ok := h.subs[ch]; ok {
-		delete(h.subs, ch)
+	if h.subs.Contains(ch) {
+		h.subs.Remove(ch)
 		close(ch)
 	}
 }
@@ -45,13 +49,17 @@ func (h *Hub) Unsubscribe(ch chan Message) {
 func (h *Hub) Publish(m Message) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for ch := range h.subs {
+	var drop []chan Message
+	for ch := range h.subs.All() {
 		select {
 		case ch <- m:
 		default:
-			delete(h.subs, ch)
-			close(ch)
+			drop = append(drop, ch)
 		}
+	}
+	for _, ch := range drop {
+		h.subs.Remove(ch)
+		close(ch)
 	}
 }
 
@@ -59,5 +67,5 @@ func (h *Hub) Publish(m Message) {
 func (h *Hub) Count() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return len(h.subs)
+	return h.subs.Len()
 }

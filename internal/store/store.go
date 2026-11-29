@@ -87,12 +87,12 @@ func (s *Store) Apply(ev alert.Event) error {
 }
 
 // History returns the newest events first. A non-empty alertID limits the
-// result to that alert.
+// result to the alerts whose ID contains it.
 func (s *Store) History(alertID string, limit int) ([]alert.Event, error) {
 	q := `SELECT time, kind, note, data FROM history`
 	var args []any
 	if alertID != "" {
-		q += ` WHERE alert_id = ?`
+		q += ` WHERE instr(alert_id, ?) > 0`
 		args = append(args, alertID)
 	}
 	q += ` ORDER BY seq DESC LIMIT ?`

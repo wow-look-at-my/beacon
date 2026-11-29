@@ -25,6 +25,9 @@ func TestHubDropsSlowClient(t *testing.T) {
 	h.Unsubscribe(slow)
 	h.Unsubscribe(fast)
 	assert.Equal(t, 0, h.Count())
-	_, open := <-fast
-	assert.False(t, open)
+	n = 0
+	for range fast {
+		n++
+	}
+	assert.Equal(t, 1, n, "the fast client got the last message, then its channel closed")
 }
