@@ -24,10 +24,45 @@ var (
 	stubNoteFD            uintptr
 )
 
+// The words that exceptionStub loads.
+var (
+	stubSelDescription uintptr
+	stubSelUTF8String  uintptr
+	stubSelName        uintptr
+	stubStrlen         uintptr
+)
+
 var (
 	bundleOnce sync.Once
 	bundleErr  error
+
+	exceptionOnce sync.Once
+	exceptionErr  error
 )
+
+// ReportUncaughtExceptions makes an Objective-C exception that nothing
+// catches print its description and name on standard error. Without it the
+// process aborts and names no cause.
+func ReportUncaughtExceptions() error {
+	exceptionOnce.Do(func() {
+		set, err := symbol("NSSetUncaughtExceptionHandler")
+		if err != nil {
+			exceptionErr = err
+			return
+		}
+		if stubStrlen, err = symbol("strlen"); err != nil {
+			exceptionErr = err
+			return
+		}
+		stubMsgSend = fn.msgSend
+		stubWrite = fn.write
+		stubSelDescription = Sel("description")
+		stubSelUTF8String = Sel("UTF8String")
+		stubSelName = Sel("name")
+		call(set, nil, exceptionStubAddr())
+	})
+	return exceptionErr
+}
 
 // SetBundleIdentifier makes the main bundle report id as its identifier.
 func SetBundleIdentifier(id string) error {

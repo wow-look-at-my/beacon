@@ -107,6 +107,8 @@ func actionStubAddr() uintptr
 
 func bundleIDStubAddr() uintptr
 
+func exceptionStubAddr() uintptr
+
 func noteStubAddrs() (activated, delivered, present uintptr)
 
 //go:linkname runtimeEntersyscall runtime.entersyscall

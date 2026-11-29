@@ -164,6 +164,60 @@ TEXT ·notePresentStub(SB),NOSPLIT|NOFRAME,$0
 	MOVD	$1, R0
 	RET
 
+// void exceptionStub(NSException *exception)
+//
+// The handler for an Objective-C exception that nothing caught. AppKit
+// aborts the process after it, and the abort alone names no cause. The stub
+// writes the exception's name and reason to standard error.
+TEXT ·exceptionStub(SB),NOSPLIT|NOFRAME,$0
+	SUB	$48, RSP
+	MOVD	R19, 16(RSP)
+	MOVD	R20, 24(RSP)
+	MOVD	R29, 32(RSP)
+	MOVD	R30, 40(RSP)
+	MOVD	R0, R20
+	MOVD	·stubSelDescription(SB), R1
+	MOVD	·stubMsgSend(SB), R12
+	BL	(R12)
+	MOVD	·stubSelUTF8String(SB), R1
+	MOVD	·stubMsgSend(SB), R12
+	BL	(R12)
+	MOVD	R0, R19
+	MOVD	·stubStrlen(SB), R12
+	BL	(R12)
+	MOVD	R0, R2
+	MOVD	R19, R1
+	MOVD	$2, R0
+	MOVD	·stubWrite(SB), R12
+	BL	(R12)
+	MOVD	R20, R0
+	MOVD	·stubSelName(SB), R1
+	MOVD	·stubMsgSend(SB), R12
+	BL	(R12)
+	MOVD	·stubSelUTF8String(SB), R1
+	MOVD	·stubMsgSend(SB), R12
+	BL	(R12)
+	MOVD	R0, R19
+	MOVD	·stubStrlen(SB), R12
+	BL	(R12)
+	MOVD	R0, R2
+	MOVD	R19, R1
+	MOVD	$2, R0
+	MOVD	·stubWrite(SB), R12
+	BL	(R12)
+	MOVD	16(RSP), R19
+	MOVD	24(RSP), R20
+	MOVD	32(RSP), R29
+	MOVD	40(RSP), R30
+	ADD	$48, RSP
+	RET
+
+// func exceptionStubAddr() uintptr
+TEXT ·exceptionStubAddr(SB),NOSPLIT,$0-8
+	MOVD	$·exceptionStub(SB), R0
+	MOVD	R0, ret+0(FP)
+	RET
+
 // func noteStubAddrs() (activated, delivered, present uintptr)
 TEXT ·noteStubAddrs(SB),NOSPLIT,$0-24
 	MOVD	$·noteActivatedStub(SB), R0

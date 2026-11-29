@@ -214,7 +214,7 @@ func load() error {
 			return err
 		}
 	}
-	return nil
+	return ReportUncaughtExceptions()
 }
 
 func Class(name string) ID {
