@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/spf13/cobra"
+	"github.com/wow-look-at-my/tray-tool/internal/alert"
 	"github.com/wow-look-at-my/tray-tool/internal/notify"
 	"github.com/wow-look-at-my/tray-tool/internal/paths"
 	"github.com/wow-look-at-my/tray-tool/internal/tray"
@@ -47,6 +48,10 @@ extension. A macOS build needs cgo for the menu bar.`,
 		}
 		defer n.Close()
 		slog.Info("tray starting", "daemon", c.Name, "notifications", n.Describe())
+		if err := tray.CheckHost(); err != nil {
+			slog.Error("the tray icon cannot show; notifications still work", "err", err)
+			_ = n.Show(alert.Alert{ID: "beacon/tray/host", Title: "beacon: no tray icon", Body: err.Error(), Severity: alert.Banner})
+		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		go func() {

@@ -1,6 +1,9 @@
 package main
 
 import (
+	"fmt"
+	"time"
+
 	"github.com/spf13/cobra"
 	"github.com/wow-look-at-my/tray-tool/internal/config"
 	"github.com/wow-look-at-my/tray-tool/internal/paths"
@@ -41,8 +44,9 @@ var configCheckCmd = &cobra.Command{
 		for _, st := range c.Streams {
 			printf(cmd, "stream %-16s %-12s %d alert rule(s)\n", st.Name, st.Decode, len(st.Rules))
 		}
+		hhmm := func(d time.Duration) string { return fmt.Sprintf("%02d:%02d", int(d.Hours()), int(d.Minutes())%60) }
 		for _, q := range c.Quiet {
-			printf(cmd, "quiet  %s to %s, allow %v\n", q.From, q.To, q.Allow)
+			printf(cmd, "quiet  %s to %s, allow %v\n", hhmm(q.From), hhmm(q.To), q.Allow)
 		}
 		return nil
 	},
