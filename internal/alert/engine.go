@@ -54,6 +54,9 @@ type EmitSpec struct {
 // ErrNotFound is returned when no alert matches an ID or a query.
 var ErrNotFound = errors.New("no such alert")
 
+// ErrAmbiguous is returned when a query matches more than one alert.
+var ErrAmbiguous = errors.New("ambiguous alert")
+
 // DefaultRetention is how long a resolved alert stays in memory.
 const DefaultRetention = 24 * time.Hour
 
@@ -454,7 +457,7 @@ func (e *Engine) Find(q string) (string, error) {
 		case len(hits) == 1:
 			return hits[0], nil
 		case len(hits) > 1:
-			return "", fmt.Errorf("%q matches %d alerts: %s", q, len(hits), strings.Join(hits, ", "))
+			return "", fmt.Errorf("%w: %q matches %d alerts: %s", ErrAmbiguous, q, len(hits), strings.Join(hits, ", "))
 		}
 	}
 	return "", fmt.Errorf("%w: %q", ErrNotFound, q)
