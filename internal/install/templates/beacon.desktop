@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=beacon
+Comment=Keyed desktop alerts
+Exec={{ .TrayCmd }}
+Icon=dialog-warning
+NoDisplay=true
+X-GNOME-UsesNotifications=true

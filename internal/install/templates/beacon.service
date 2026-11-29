@@ -1,0 +1,11 @@
+[Unit]
+Description=beacon alert daemon
+After=default.target
+
+[Service]
+ExecStart={{ .DaemonCmd }}
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target
