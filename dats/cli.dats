@@ -1,0 +1,77 @@
+# Black-box tests of the shipped beacon binary. go-toolchain stages the build
+# under $GO_TOOLCHAIN_DATS_BUILD_DIR; a plain `dats test dats` from the repo
+# root falls back to build/.
+
+tests:
+	- desc: the example monitor file passes config check
+	  cmd: 'B="${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon"; d=$(mktemp -d); "$B" config example > "$d/m.xml" && "$B" config check "$d/m.xml"'
+	  exit: 0
+	  outputs:
+		stdout:
+			- ": ok"
+			- "check  ci"
+			- "stream journal"
+			- "quiet  23:00 to 08:00"
+
+	- desc: config check names the bad element and fails
+	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" config check {inputs.bad.xml}'
+	  inputs:
+		files:
+			bad.xml: |
+				<monitor><checks/></monitor>
+	  exit: 1
+	  outputs:
+		stderr:
+			- "unknown element <checks>"
+
+	- desc: emit with no daemon fails loudly
+	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" --server unix:/nonexistent/b.sock emit hello'
+	  exit: 1
+	  outputs:
+		stderr:
+			- "connect to daemon"
+
+	- desc: emit with no title fails
+	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" emit --key k'
+	  exit: 1
+	  outputs:
+		stderr:
+			- "a title is required"
+
+	- desc: emit --resolve needs a key
+	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" emit --resolve'
+	  exit: 1
+	  outputs:
+		stderr:
+			- "--resolve needs --key"
+
+	- desc: a TCP server needs a token
+	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" --server http://127.0.0.1:1 list'
+	  inputs:
+		env:
+			BEACON_TOKEN: ""
+	  exit: 1
+	  outputs:
+		stderr:
+			- "a token is required"
+
+	- desc: install --print shows the systemd unit and changes nothing
+	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" install --print --listen :7777'
+	  exit: 0
+	  outputs:
+		stdout:
+			- "beacon.service"
+			- "daemon --listen :7777"
+			- "beacon-tray.desktop"
+
+	- desc: daemon, emit, remote ack over TCP, resolve
+	  cmd: 'bash {inputs.e2e.sh} "${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon"'
+	  inputs:
+		copy:
+			e2e.sh: fixtures/e2e.sh
+	  exit: 0
+	  outputs:
+		stdout:
+			- "emit/event/backup firing"
+			- "emit/event/backup acked"
+			- "emit/event/backup resolved"

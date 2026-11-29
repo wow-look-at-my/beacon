@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=beacon tray
+Comment=Tray icon and notifications for beacon alerts
+Exec={{ .TrayCmd }}
+Icon=dialog-warning
+X-GNOME-Autostart-enabled=true
+NoDisplay=true

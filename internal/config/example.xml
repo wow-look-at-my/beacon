@@ -1,0 +1,37 @@
+<?xml version="1.1"?>
+<!--
+	beacon monitor file. Each <check> runs a command on a schedule and decodes
+	its output. Each <alert> turns that output into keyed alerts: a new key
+	fires, a key that disappears resolves, a key that stays is silent.
+-->
+<monitor version="1">
+	<!-- Any command that prints JSON works. api-cli fits: no-format output is the decoded body. -->
+	<check name="ci" every="60s">
+		<run>gh run list --repo wow-look-at-my/tray-tool --limit 20 --json databaseId,name,conclusion,url</run>
+		<alert name="failed" key="{{ .databaseId }}" severity="badge"
+		       when="{{ eq .conclusion &quot;failure&quot; }}">
+			<title>CI failed: <value name="name"/></title>
+			<open><value name="url"/></open>
+		</alert>
+	</check>
+
+	<!-- decode="exit" alerts on the exit status of a plain script. -->
+	<check name="disk" every="5m" decode="exit">
+		<run>test "$(df --output=pcent / | tail -1 | tr -dc 0-9)" -lt 90</run>
+		<alert name="full" severity="page" for="10m" when="{{ ne .exit 0 }}">
+			<title>Root disk is over 90% full</title>
+		</alert>
+	</check>
+
+	<!-- A stream reads one event per line. Each key resolves ttl after its last line. -->
+	<stream name="journal" decode="ndjson">
+		<run>journalctl -f -o json -p err -n 0</run>
+		<alert name="unit" key="{{ ._SYSTEMD_UNIT }}" when="_SYSTEMD_UNIT" severity="banner" ttl="1h" repeat="1h">
+			<title><value name="_SYSTEMD_UNIT"/> logged an error</title>
+			<body><value name="MESSAGE"/></body>
+		</alert>
+	</stream>
+
+	<!-- Between 23:00 and 08:00 only pages pop. Held-back pops arrive at 08:00. -->
+	<quiet from="23:00" to="08:00" allow="page"/>
+</monitor>
