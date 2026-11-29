@@ -1,7 +1,6 @@
 package tray
 
 import (
-	"runtime"
 	"testing"
 	"time"
 
@@ -10,13 +9,10 @@ import (
 	"github.com/wow-look-at-my/tray-tool/internal/objc"
 )
 
-// TestMenuBarNative makes a real NSStatusItem on a macOS host, gives it an
-// icon, a tooltip and a nested menu. It has AppKit perform a menu item's
+// TestMenuBarNative makes an NSStatusItem (a real one on a macOS host, the
+// in-memory one elsewhere), and gives it an icon, a tooltip and a nested menu. It has AppKit perform a menu item's
 // action on the main thread. The click must arrive at the Go handler.
 func TestMenuBarNative(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("the native menu bar needs a macOS host")
-	}
 	ready := make(chan UI, 1)
 	stopped := make(chan error, 1)
 	mainThread <- func() { stopped <- runMenuBar(func(ui UI) { ready <- ui }) }
@@ -75,13 +71,4 @@ func TestMenuBarNative(t *testing.T) {
 		t.Fatalf("the event loop stopped: %v", err)
 	default:
 	}
-}
-
-func TestMenuBarUnavailableOffMac(t *testing.T) {
-	if runtime.GOOS == "darwin" {
-		t.Skip("this host has a menu bar")
-	}
-	_, err := newMenuBar()
-	require.ErrorIs(t, err, objc.ErrUnavailable)
-	require.ErrorIs(t, runMenuBar(func(UI) {}), objc.ErrUnavailable)
 }

@@ -80,6 +80,14 @@ func WriteIdentityBundle(dir, id, exe string) (string, error) {
 	return app, nil
 }
 
+// registerWithLaunchServices records the identity bundle with macOS.
+func registerWithLaunchServices(app string) error {
+	if out, err := exec.Command(lsregister, "-f", app).CombinedOutput(); err != nil {
+		return fmt.Errorf("register %s with LaunchServices: %w: %s", app, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
 // userNotifier is the native macOS backend.
 type userNotifier struct {
 	center   objc.ID
@@ -96,7 +104,7 @@ type userNotifier struct {
 // newUserNotifier registers the identity bundle, takes its identifier for
 // this process, and connects to the notification center. fallback shows an
 // alert that the system does not confirm.
-func newUserNotifier(bundleDir string, fallback Notifier) (*userNotifier, error) {
+func newUserNotifier(bundleDir string, fallback Notifier, register func(app string) error) (*userNotifier, error) {
 	if err := objc.Load(); err != nil {
 		return nil, err
 	}
@@ -112,8 +120,8 @@ func newUserNotifier(bundleDir string, fallback Notifier) (*userNotifier, error)
 	if err != nil {
 		return nil, fmt.Errorf("write the identity bundle: %w", err)
 	}
-	if out, err := exec.Command(lsregister, "-f", app).CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("register %s with LaunchServices: %w: %s", app, err, strings.TrimSpace(string(out)))
+	if err := register(app); err != nil {
+		return nil, err
 	}
 	if err := objc.SetBundleIdentifier(BundleID); err != nil {
 		return nil, err

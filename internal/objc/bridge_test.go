@@ -2,6 +2,7 @@ package objc
 
 import (
 	"math"
+	"os"
 	"runtime"
 	"testing"
 	"time"
@@ -10,20 +11,60 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestUnavailableOffMac(t *testing.T) {
+// fake is the in-memory runtime, or nil on a macOS host, where the tests run on the real one.
+var fake *FakeHost
+
+func TestMain(m *testing.M) {
+	if runtime.GOOS != "darwin" {
+		fake = NewFakeHost()
+		UseHost(fake)
+	}
+	os.Exit(m.Run())
+}
+
+func TestNativeHostOffMac(t *testing.T) {
 	if runtime.GOOS == "darwin" {
 		t.Skip("this host has the Objective-C runtime; the other tests use it")
 	}
-	assert.False(t, Available())
-	require.ErrorIs(t, Load(), ErrUnavailable)
+	_, _, _, ok := nativeHost{}.DL()
+	assert.False(t, ok, "only a macOS host passes the loader table")
+	assert.False(t, nativeHost{}.Darwin())
 }
 
+// needMac loads the runtime: the real one on a Mac, the fake elsewhere.
 func needMac(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("the Objective-C runtime exists only on a macOS host")
-	}
 	require.True(t, Available())
 	require.NoError(t, Load())
+}
+
+func TestBundleIdentifier(t *testing.T) {
+	needMac(t)
+	Pool(func() {
+		require.NoError(t, SetBundleIdentifier("io.example.beacon-test"))
+		main := Send(Class("NSBundle"), "mainBundle")
+		assert.Equal(t, "io.example.beacon-test", GoString(Send(main, "bundleIdentifier")))
+		other := Send(Class("NSBundle"), "bundleForClass:", Class("NSString"))
+		assert.NotEqual(t, "io.example.beacon-test", GoString(Send(other, "bundleIdentifier")), "only the main bundle changes")
+		require.NoError(t, SetBundleIdentifier("io.example.second"), "a second call changes nothing")
+		assert.Equal(t, "io.example.beacon-test", GoString(Send(main, "bundleIdentifier")))
+	})
+}
+
+func TestNotificationDelegateReportsClicks(t *testing.T) {
+	needMac(t)
+	delegate, events, err := NotificationDelegate()
+	require.NoError(t, err)
+	require.NotZero(t, delegate)
+	if fake == nil {
+		t.Skip("only the notification center calls the delegate on a Mac; the notify tests cover it")
+	}
+	fake.ClickNotification("disk/full/sda", NoteActionClicked)
+	select {
+	case ev := <-events:
+		assert.Equal(t, NoteEvent{Kind: NoteActionClicked, Hash: hashOf("disk/full/sda")}, ev)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the click did not reach Go")
+	}
 }
 
 func TestStringsRoundTrip(t *testing.T) {

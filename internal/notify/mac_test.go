@@ -99,13 +99,13 @@ func TestMacNoTool(t *testing.T) {
 	require.ErrorContains(t, err, "neither terminal-notifier nor osascript")
 }
 
-// TestMacRealNotification posts one notification through the real backend
-// that New picks on a macOS host.
+// TestMacRealNotification posts one notification through the real helper
+// tools of a macOS host.
 func TestMacRealNotification(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("needs macOS; the stand-in tests cover the command lines on this host")
 	}
-	n, err := New()
+	n, err := newMacTools()
 	require.NoError(t, err)
 	defer n.Close()
 	t.Log(n.Describe())

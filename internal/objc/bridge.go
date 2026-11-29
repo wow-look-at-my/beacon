@@ -75,10 +75,33 @@ var (
 	sels  = map[string]uintptr{}
 )
 
+// Host is the machine under the bridge: where symbols come from and how a C
+// call runs. The real one is the macOS host of the process.
+type Host interface {
+	DL() (dlopen, dlsym, dlerror uintptr, ok bool)
+	Call(fn uintptr, ints *[8]uintptr, floats *[4]float64, stack uintptr) uintptr
+	Darwin() bool
+}
+
+type nativeHost struct{}
+
+func (nativeHost) DL() (dlopen, dlsym, dlerror uintptr, ok bool) { return hostDL() }
+
+func (nativeHost) Call(f uintptr, ints *[8]uintptr, floats *[4]float64, stack uintptr) uintptr {
+	return rawCall(f, ints, floats, stack)
+}
+
+func (nativeHost) Darwin() bool { return runtime.GOOS == "darwin" }
+
+var host Host = nativeHost{}
+
+// UseHost replaces the host. Call it before anything else in this package, from a TestMain.
+func UseHost(h Host) { host = h }
+
 // Available reports whether the host is macOS with a usable loader table.
 func Available() bool {
-	_, _, _, ok := hostDL()
-	return ok && runtime.GOOS == "darwin"
+	_, _, _, ok := host.DL()
+	return ok && host.Darwin()
 }
 
 // newStack maps a C stack and returns its top, aligned to several bytes.
@@ -122,7 +145,7 @@ func call(f uintptr, floats []float64, ints ...uintptr) uintptr {
 	copy(fv[:], floats)
 	s := takeStack()
 	defer giveStack(s)
-	return rawCall(f, &iv, &fv, s)
+	return host.Call(f, &iv, &fv, s)
 }
 
 // cstring returns s as a NUL-terminated buffer that the pinner holds still.
@@ -164,7 +187,7 @@ func Load() error {
 
 func load() error {
 	var ok bool
-	if fn.dlopen, fn.dlsym, fn.dlerror, ok = hostDL(); !ok || runtime.GOOS != "darwin" {
+	if fn.dlopen, fn.dlsym, fn.dlerror, ok = host.DL(); !ok || !host.Darwin() {
 		return ErrUnavailable
 	}
 	for _, lib := range libraries {
@@ -234,7 +257,7 @@ func SendLoop(obj ID, sel string) error {
 	}
 	iv := [8]uintptr{obj, Sel(sel)}
 	var fv [4]float64
-	rawCall(fn.msgSend, &iv, &fv, s)
+	host.Call(fn.msgSend, &iv, &fv, s)
 	return nil
 }
 

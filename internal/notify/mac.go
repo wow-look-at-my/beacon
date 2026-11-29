@@ -27,7 +27,7 @@ func newMac() (Notifier, error) {
 	if !objc.Available() {
 		return tools, toolsErr
 	}
-	u, err := newUserNotifier(paths.ConfigDir(), tools)
+	u, err := newUserNotifier(paths.ConfigDir(), tools, registerWithLaunchServices)
 	if err != nil {
 		slog.Error("native macOS notifications cannot start; using the helper tools", "err", err)
 		return tools, toolsErr
