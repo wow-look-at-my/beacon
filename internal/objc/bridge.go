@@ -217,6 +217,18 @@ func load() error {
 	return ReportUncaughtExceptions()
 }
 
+// CCall calls a C function of the host by name, with integer arguments.
+func CCall(name string, args ...uintptr) (uintptr, error) {
+	if err := Load(); err != nil {
+		return 0, err
+	}
+	f, err := symbol(name)
+	if err != nil {
+		return 0, err
+	}
+	return call(f, nil, args...), nil
+}
+
 func Class(name string) ID {
 	var p runtime.Pinner
 	defer p.Unpin()

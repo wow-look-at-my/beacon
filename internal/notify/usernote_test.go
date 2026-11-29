@@ -86,10 +86,10 @@ const nativeChildEnv = "BEACON_NATIVE_NOTIFICATION_CHILD"
 // fault inside AppKit kills the process with no message, and the test
 // binary with it. The child takes that fault instead, and this test then
 // fails with the crash report that macOS wrote for it.
-func runNativeChild(t *testing.T) {
+func runNativeChild(t *testing.T, mode string) {
 	started := time.Now()
 	cmd := exec.Command("/bin/sh", os.Args[0], "-test.run=^TestNativeNotification$", "-test.v")
-	cmd.Env = append(os.Environ(), nativeChildEnv+"=1")
+	cmd.Env = append(os.Environ(), nativeChildEnv+"="+mode)
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
 	require.NoError(t, cmd.Start())
@@ -99,12 +99,18 @@ func runNativeChild(t *testing.T) {
 	if len(out) > 6000 {
 		out = out[:6000]
 	}
-	t.Logf("child process:\n%s", out)
+	t.Logf("child process (%s):\n%s", mode, out)
 	if err == nil {
 		return
 	}
-	t.Fatalf("the native notification child died: %v\n%s\n%s\n%s", err, command("sw_vers"), systemLog(pid), crashReport(started))
+	t.Errorf("the native notification child (%s) died: %v\n%s\n%s\n%s", mode, err, command("sw_vers"), systemLog(pid), crashReport(started))
 }
+
+// The modes of the child.
+const (
+	childIdentity = "identity"
+	childShow     = "show"
+)
 
 func command(name string, args ...string) string {
 	out, err := exec.Command(name, args...).CombinedOutput()
@@ -149,7 +155,8 @@ func crashReport(after time.Time) string {
 			return "crash report " + e.Name() + ":\n" + string(body)
 		}
 	}
-	return "macOS wrote no crash report under " + dir
+	entries, _ := os.ReadDir(dir)
+	return fmt.Sprintf("macOS wrote no crash report under %s, which holds %d entries", dir, len(entries))
 }
 
 func TestNativeRegisterFailure(t *testing.T) {
@@ -165,11 +172,25 @@ func TestNativeRegisterFailure(t *testing.T) {
 // TestNativeNotification posts through the notification center under beacon's
 // own identity: the real center on a macOS host, the in-memory one elsewhere.
 func TestNativeNotification(t *testing.T) {
-	if fakeHost == nil && os.Getenv(nativeChildEnv) == "" {
-		runNativeChild(t)
+	mode := os.Getenv(nativeChildEnv)
+	if fakeHost == nil && mode == "" {
+		runNativeChild(t, childIdentity)
+		runNativeChild(t, childShow)
+		if t.Failed() {
+			t.FailNow()
+		}
+	}
+	if mode != "" {
+		// The child dies of an abort with no handler, so macOS writes a crash report for it.
+		_, err := objc.CCall("signal", 6, 0)
+		require.NoError(t, err)
 	}
 	u := native(t)
 	t.Log(u.Describe())
+	if mode == childIdentity {
+		time.Sleep(3 * time.Second)
+		return
+	}
 	assert.Contains(t, u.Describe(), BundleID)
 	objc.Pool(func() {
 		main := objc.Send(objc.Class("NSBundle"), "mainBundle")

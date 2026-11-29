@@ -37,6 +37,15 @@ func needMac(t *testing.T) {
 	require.NoError(t, Load())
 }
 
+func TestCCallByName(t *testing.T) {
+	needMac(t)
+	pid, err := CCall("getpid")
+	require.NoError(t, err)
+	if fake == nil {
+		assert.Equal(t, os.Getpid(), int(pid), "the host's getpid answers for this process")
+	}
+}
+
 func TestBundleIdentifier(t *testing.T) {
 	needMac(t)
 	Pool(func() {
