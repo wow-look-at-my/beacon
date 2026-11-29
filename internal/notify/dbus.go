@@ -1,3 +1,5 @@
+// dbus.go holds urgencyLow.
+
 package notify
 
 import (

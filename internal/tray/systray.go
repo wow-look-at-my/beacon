@@ -1,3 +1,5 @@
+// systray.go holds systrayUI.
+
 package tray
 
 import (

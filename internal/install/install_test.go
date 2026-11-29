@@ -1,5 +1,7 @@
 package install
 
+import _ "embed"
+
 import (
 	"os"
 	"path/filepath"
@@ -38,7 +40,7 @@ func TestDarwinPlan(t *testing.T) {
 	assert.Equal(t, "/Users/m/Library/LaunchAgents/io.beacon.daemon.plist", p.Files[0].Path)
 	tray := string(p.Files[1].Body)
 	assert.Contains(t, tray, "<string>io.beacon.tray</string>")
-	assert.Contains(t, tray, "<string>/bin/sh</string>\n\t\t<string>/usr/local/bin/beacon</string>\n\t\t<string>tray</string>")
+	assert.Contains(t, tray, testDarwinPlanXml)
 	assert.Contains(t, tray, "/opt/homebrew/bin", "launchd gives no Homebrew PATH")
 	assert.Contains(t, tray, "<string>/a&amp;b</string>")
 	assert.Contains(t, tray, "/Users/m/Library/Logs/io.beacon.tray.log")
@@ -78,3 +80,6 @@ func TestWriteAndRun(t *testing.T) {
 	require.Error(t, err)
 	assert.True(t, strings.HasPrefix(err.Error(), filepath.Join(dir, "missing")))
 }
+
+//go:embed testdata/test-darwin-plan.xml
+var testDarwinPlanXml string

@@ -1,3 +1,5 @@
+// host.go holds CheckHost.
+
 package tray
 
 import (

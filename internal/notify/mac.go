@@ -1,3 +1,5 @@
+// mac.go holds macNotifier.
+
 package notify
 
 import (
