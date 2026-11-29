@@ -38,11 +38,15 @@ TEXT ·callOnStack(SB),NOSPLIT,$0-8
 // main thread as plain C, so it must not enter Go. It asks the sender for its
 // tag and writes that tag, 8 bytes, to the action pipe. A goroutine reads the
 // pipe. The words it loads are set once, before the class is registered.
+//
+// The assembler loads a Go variable through R27. C keeps R27 across a call,
+// so every stub here saves R27 before its first load and restores it.
 TEXT ·actionStub(SB),NOSPLIT|NOFRAME,$0
 	SUB	$48, RSP
 	MOVD	R19, 16(RSP)
 	MOVD	R29, 24(RSP)
 	MOVD	R30, 32(RSP)
+	MOVD	R27, 40(RSP)
 	MOVD	R2, R0
 	MOVD	·stubSelTag(SB), R1
 	MOVD	·stubMsgSend(SB), R12
@@ -56,6 +60,7 @@ TEXT ·actionStub(SB),NOSPLIT|NOFRAME,$0
 	MOVD	16(RSP), R19
 	MOVD	24(RSP), R29
 	MOVD	32(RSP), R30
+	MOVD	40(RSP), R27
 	ADD	$48, RSP
 	RET
 
@@ -73,13 +78,18 @@ TEXT ·actionStubAddr(SB),NOSPLIT,$0-8
 // Replaces -[NSBundle bundleIdentifier]. The main bundle answers with the
 // identifier in stubBundleID. Every other bundle gets the original method.
 TEXT ·bundleIDStub(SB),NOSPLIT|NOFRAME,$0
+	SUB	$16, RSP
+	MOVD	R27, 0(RSP)
 	MOVD	·stubMainBundle(SB), R9
+	MOVD	·stubBundleID(SB), R10
+	MOVD	·stubBundleIDOrig(SB), R12
+	MOVD	0(RSP), R27
+	ADD	$16, RSP
 	CMP	R9, R0
 	BNE	original
-	MOVD	·stubBundleID(SB), R0
+	MOVD	R10, R0
 	RET
 original:
-	MOVD	·stubBundleIDOrig(SB), R12
 	JMP	(R12)
 
 // func bundleIDStubAddr() uintptr
@@ -99,6 +109,7 @@ TEXT ·noteActivatedStub(SB),NOSPLIT|NOFRAME,$0
 	MOVD	R20, 24(RSP)
 	MOVD	R29, 32(RSP)
 	MOVD	R30, 40(RSP)
+	MOVD	R27, 48(RSP)
 	MOVD	R3, R19
 	MOVD	R19, R0
 	MOVD	·stubSelActivationType(SB), R1
@@ -123,6 +134,7 @@ TEXT ·noteActivatedStub(SB),NOSPLIT|NOFRAME,$0
 	MOVD	24(RSP), R20
 	MOVD	32(RSP), R29
 	MOVD	40(RSP), R30
+	MOVD	48(RSP), R27
 	ADD	$64, RSP
 	RET
 
@@ -135,6 +147,7 @@ TEXT ·noteDeliveredStub(SB),NOSPLIT|NOFRAME,$0
 	MOVD	R19, 16(RSP)
 	MOVD	R29, 32(RSP)
 	MOVD	R30, 40(RSP)
+	MOVD	R27, 48(RSP)
 	MOVD	R3, R0
 	MOVD	·stubSelIdentifier(SB), R1
 	MOVD	·stubMsgSend(SB), R12
@@ -153,6 +166,7 @@ TEXT ·noteDeliveredStub(SB),NOSPLIT|NOFRAME,$0
 	MOVD	16(RSP), R19
 	MOVD	32(RSP), R29
 	MOVD	40(RSP), R30
+	MOVD	48(RSP), R27
 	ADD	$64, RSP
 	RET
 
@@ -175,6 +189,7 @@ TEXT ·exceptionStub(SB),NOSPLIT|NOFRAME,$0
 	MOVD	R20, 24(RSP)
 	MOVD	R29, 32(RSP)
 	MOVD	R30, 40(RSP)
+	MOVD	R27, 0(RSP)
 	MOVD	R0, R20
 	MOVD	·stubSelDescription(SB), R1
 	MOVD	·stubMsgSend(SB), R12
@@ -209,6 +224,7 @@ TEXT ·exceptionStub(SB),NOSPLIT|NOFRAME,$0
 	MOVD	24(RSP), R20
 	MOVD	32(RSP), R29
 	MOVD	40(RSP), R30
+	MOVD	0(RSP), R27
 	ADD	$48, RSP
 	RET
 
