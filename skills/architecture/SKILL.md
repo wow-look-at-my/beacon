@@ -20,10 +20,10 @@ tray menu / CLI ──HTTP (ack, silence, pause, ...)──> server
 | `internal/config` | Parses the monitor file and evaluates rules. See `skills/monitor-config/SKILL.md`. |
 | `internal/runner` | Runs checks on a ticker and streams in a restart loop. Feeds `ObserveCheck` and `Emit`. Raises the health alert. |
 | `internal/store` | SQLite (`modernc.org/sqlite`, no cgo): current alerts, the history of events, the pause. |
-| `internal/server` | HTTP API and the SSE event stream. The same handler serves the unix socket (no token) and TCP (bearer token). |
+| `internal/server` | HTTP API and the SSE event stream. The same handler serves the local go-ipc stream (no token) and TCP (bearer token). |
 | `internal/daemon` | Wires the parts, owns the listeners, the reload and the tick. |
-| `internal/client` | The API client: unix socket or HTTP(S). |
-| `internal/notify` | Desktop notifications: D-Bus `org.freedesktop.Notifications` on Linux, terminal-notifier or osascript on macOS. |
+| `internal/client` | The API client: `ipc:<name>` (a go-ipc stream, `ipc.DialStream`) or HTTP(S). |
+| `internal/notify` | Desktop notifications. |
 | `internal/tray` | Follows one daemon, keeps the icon and menu current, pops and retracts notifications. The `UI` interface hides `fyne.io/systray`. |
 | `internal/install` | systemd user unit and XDG autostart on Linux, LaunchAgents on macOS. Templates in `templates/`. |
 | `cmd/beacon` | The CLI. One cobra command per file. |
@@ -63,7 +63,7 @@ beacon ships as one Actually Portable Executable, built with `GOOS=cosmo` and no
 | Host | Tray | Notifications |
 | --- | --- | --- |
 | Linux | `fyne.io/systray`: a StatusNotifierItem over D-Bus, pure Go (`systray.go`) | `org.freedesktop.Notifications` over D-Bus (`notify/dbus.go`) |
-| macOS | A native `NSStatusItem` with an `NSMenu`, made in-process through `internal/objc` (`menubar.go`). Apple Silicon only. | terminal-notifier, else `osascript` (`notify/mac.go`) |
+| macOS | A native `NSStatusItem` with an `NSMenu`, made in-process through `internal/objc` (`menubar.go`). Apple Silicon only. | `NSUserNotificationCenter`, in-process (`notify/usernote.go`). Fallback: terminal-notifier, else `osascript` (`notify/mac.go`) |
 
 ## The Objective-C bridge (`internal/objc`)
 
@@ -72,10 +72,19 @@ The bridge calls AppKit from pure Go. It works only inside the arm64 payload on 
 - **Symbols.** On macOS the APE loader gives the runtime a table of host functions, `runtime.__syslib`. That holds `dlopen` and `dlsym`. `host_arm64.go` reads it through `go:linkname`. Its struct must match the fork's `os_cosmo_arm64.go`.
 - **Calls.** `callOnStack` in `call_arm64.s` switches to a private mapped C stack and calls the function with integer and float registers set. `invoke` wraps it in `runtime.entersyscall` and `runtime.exitsyscall`, as `syscall.Syscall` does, so a call that never returns (the AppKit loop) blocks nothing.
 - **Callbacks.** Go code cannot run when AppKit calls back as plain C. `actionStub` is an assembly method that reads the sender's tag and writes it to a pipe. A goroutine reads the pipe and runs the handler.
+- **R27.** The Go arm64 assembler loads a Go variable through R27, and C keeps R27 across a call. Every stub that C calls saves R27 before its first load and restores it. A stub that does not corrupts its caller: libdispatch aborts in `free`.
 - **Threads.** The status item changes only on the main thread. `tray` locks the main goroutine there in `init`, runs `[NSApp run]` on it, and sends each change with `performSelectorOnMainThread:`.
 - **Limits.** A call passes its arguments in registers only: the limits are in `call`. There are no struct returns.
 
-Notifications stay on terminal-notifier and `osascript`: the native notification APIs refuse a program that has no app bundle.
+## Native macOS notifications (`notify/usernote.go`)
+
+macOS gives a notification identity only to an app bundle, and beacon is a bare executable. So beacon makes the identity itself:
+
+- `WriteIdentityBundle` writes `beacon.app` under the config directory, with `io.pazer.beacon` in its `Info.plist`. `lsregister` records it with LaunchServices.
+- `objc.SetBundleIdentifier` replaces `-[NSBundle bundleIdentifier]` with `bundleIDStub`. The main bundle then answers `io.pazer.beacon`. Every other bundle keeps its own.
+- The delegate is made of assembly stubs. A delivery or a click writes a record to a pipe, and `userNotifier.listen` reads it.
+- `Show` waits `DeliveryTimeout` for the delivery record. With none, it logs an error once and sends this alert and each later one through the fallback.
+- A test child that dies inside AppKit prints the macOS crash report and the system log of the process. Read those first: the Go traceback cannot walk a C stack.
 
 The kernel cannot exec an APE directly, so `install` writes `/bin/sh <path> ...` into the systemd unit, the autostart entry and the LaunchAgents.
 

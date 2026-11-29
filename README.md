@@ -28,7 +28,7 @@ desktop$ beacon token                # copy this to the laptop
 laptop$  beacon install --no-daemon --server http://desktop:7777 --token-file ~/.config/beacon/remote-token
 ```
 
-Keep the port on a private network (WireGuard, Tailscale), or give the daemon `--tls-cert` and `--tls-key`. Every TCP request needs the token. The unix socket needs none and only you can open it.
+Keep the port on a private network (WireGuard, Tailscale), or give the daemon `--tls-cert` and `--tls-key`. Every TCP request needs the token. The local channel is shared memory ([go-ipc](https://github.com/wow-look-at-my/go-ipc)), not a socket. It needs no token and only you can open it.
 
 ## Severities
 
@@ -46,7 +46,7 @@ Run `beacon --help` for the list and `beacon <command> --help` for each one.
 ## Platform notes
 
 - **Linux:** the tray needs a StatusNotifierItem host. On GNOME, that is the AppIndicator extension (`gnome-extensions enable ubuntu-appindicators@ubuntu.com`). The tray tells you when no host runs. Notifications still work without one.
-- **macOS:** the menu bar item is a native `NSStatusItem`, made in-process with no cgo and no helper. Apple Silicon only. Install `terminal-notifier` (`brew install terminal-notifier`) for notifications that can be retracted, opened, and shown during Focus.
+- **macOS:** the menu bar item is a native `NSStatusItem`, made in-process with no cgo and no helper. Apple Silicon only. Notifications are native too: beacon posts them itself as `io.pazer.beacon`, and they show under "beacon" in System Settings > Notifications. If macOS does not confirm a notification, beacon says so in its log and uses `terminal-notifier` or `osascript`.
 
 ## Docs
 
