@@ -58,7 +58,12 @@ func add(ctx context.Context, m *systray.MenuItem, it MenuItem) {
 			select {
 			case <-ctx.Done():
 				return
-			case <-m.ClickedCh:
+			case _, open := <-m.ClickedCh:
+				// A removed item's channel reads as ready. That is not a
+				// click, so an old handler must never run for it.
+				if !open || ctx.Err() != nil {
+					return
+				}
 				go it.OnClick()
 			}
 		}

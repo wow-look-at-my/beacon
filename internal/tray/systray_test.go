@@ -73,7 +73,10 @@ func TestSystrayMenuOverDBus(t *testing.T) {
 	}
 	ui.SetIcon(RenderIcon(IconSpec{Fill: colorPage, Label: "1"}))
 	ui.SetTooltip("beacon: 1 firing")
-	ui.SetMenu([]MenuItem{{Title: "old", OnClick: func() { clicked <- "old" }}})
+	// A rebuild removes the items. That must never run an old handler.
+	for range 50 {
+		ui.SetMenu([]MenuItem{{Title: "old", OnClick: func() { clicked <- "old" }}, {Title: "old too", OnClick: func() { clicked <- "old" }}})
+	}
 	ui.SetMenu([]MenuItem{
 		{Title: "1 firing", Disabled: true},
 		{Separator: true},
