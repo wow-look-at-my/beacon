@@ -100,7 +100,7 @@ func TestNativeNotification(t *testing.T) {
 	})
 
 	a := alert.Alert{ID: "beacon/test/native", Title: "beacon CI", Body: "a native test notification", Severity: alert.Page}
-	err = u.Show(a)
+	err := u.Show(a)
 	objc.Pool(func() {
 		t.Logf("show: %v; the center lists %d delivered notification(s)", err, objc.Send(objc.Send(u.center, "deliveredNotifications"), "count"))
 	})
