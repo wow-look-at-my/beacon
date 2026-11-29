@@ -3,6 +3,15 @@
 # root falls back to build/.
 
 tests:
+	# install writes this launch form into every unit and plist.
+	- desc: the APE starts through /bin/sh
+	  cmd: '/bin/sh "${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" config path'
+	  exit: 0
+	  outputs:
+		stdout:
+			- "ipc "
+			- "config "
+
 	- desc: the example monitor file passes config check
 	  cmd: 'B="${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon"; d=$(mktemp -d); "$B" config example > "$d/m.xml" && "$B" config check "$d/m.xml"'
 	  exit: 0
@@ -25,11 +34,11 @@ tests:
 			- "unknown element <checks>"
 
 	- desc: emit with no daemon fails loudly
-	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" --server unix:/nonexistent/b.sock emit hello'
+	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" --server ipc:bcn-nobody-listens emit hello'
 	  exit: 1
 	  outputs:
 		stderr:
-			- "connect to daemon"
+			- "no daemon answers on ipc:bcn-nobody-listens"
 
 	- desc: emit with no title fails
 	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" emit --key k'
@@ -55,14 +64,16 @@ tests:
 		stderr:
 			- "a token is required"
 
-	- desc: install --print shows the systemd unit and changes nothing
+	# The files differ by host: systemd and XDG on Linux, LaunchAgents on macOS.
+	- desc: install --print starts beacon through a shell on every host
 	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" install --print --listen :7777'
 	  exit: 0
 	  outputs:
 		stdout:
-			- "beacon.service"
-			- "daemon --listen :7777"
-			- "beacon-tray.desktop"
+			- "/bin/sh"
+			- "daemon"
+			- ":7777"
+			- "tray"
 
 	- desc: daemon, emit, remote ack over TCP, resolve
 	  cmd: 'bash {inputs.e2e.sh} "${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon"'

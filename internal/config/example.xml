@@ -17,7 +17,7 @@
 
 	<!-- decode="exit" alerts on the exit status of a plain script. -->
 	<check name="disk" every="5m" decode="exit">
-		<run>test "$(df --output=pcent / | tail -1 | tr -dc 0-9)" -lt 90</run>
+		<run>test "$(df -P / | awk 'NR==2 { print $5 + 0 }')" -lt 90</run>
 		<alert name="full" severity="page" for="10m" when="{{ ne .exit 0 }}">
 			<title>Root disk is over 90% full</title>
 		</alert>

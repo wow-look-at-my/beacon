@@ -1,10 +1,9 @@
-//go:build linux
-
 package notify
 
 import (
 	"bufio"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -63,6 +62,9 @@ func (f *fakeServer) emit(name string, args ...any) error {
 // privateBus starts a dbus-daemon for the test and points the session bus
 // address at it.
 func privateBus(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("D-Bus is the Linux backend; the macOS backend has its own tests")
+	}
 	cmd := exec.Command("dbus-daemon", "--session", "--nofork", "--print-address=1")
 	out, err := cmd.StdoutPipe()
 	require.NoError(t, err)

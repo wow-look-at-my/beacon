@@ -78,8 +78,9 @@ func Make(o Options) (Plan, error) {
 	if o.NoDaemon && o.NoTray {
 		return Plan{}, fmt.Errorf("nothing to install: --no-daemon and --no-tray are both set")
 	}
-	daemon := append([]string{o.Exe, "daemon"}, o.DaemonArgs...)
-	tray := append([]string{o.Exe, "tray"}, o.TrayArgs...)
+	// beacon is an Actually Portable Executable.
+	daemon := append([]string{"/bin/sh", o.Exe, "daemon"}, o.DaemonArgs...)
+	tray := append([]string{"/bin/sh", o.Exe, "tray"}, o.TrayArgs...)
 	switch o.OS {
 	case "linux":
 		return linux(o, daemon, tray)

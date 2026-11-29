@@ -1,6 +1,4 @@
-//go:build linux || (darwin && cgo)
-
-// systray.go holds Supported.
+// systray.go holds systrayUI.
 
 package tray
 
@@ -11,9 +9,7 @@ import (
 	"fyne.io/systray"
 )
 
-// Supported reports whether this build can show a tray icon.
-const Supported = true
-
+// systrayUI is the Linux backend: a StatusNotifierItem over D-Bus.
 type systrayUI struct {
 	mu     sync.Mutex
 	cancel context.CancelFunc
@@ -62,22 +58,25 @@ func add(ctx context.Context, m *systray.MenuItem, it MenuItem) {
 			select {
 			case <-ctx.Done():
 				return
-			case <-m.ClickedCh:
+			case _, open := <-m.ClickedCh:
+				// A removed item's channel reads as ready. That is not a
+				// click, so an old handler must never run for it.
+				if !open || ctx.Err() != nil {
+					return
+				}
 				go it.OnClick()
 			}
 		}
 	}()
 }
 
-// RunUI shows the tray icon and blocks until Quit. start runs once the
-// icon exists.
-func RunUI(start func(ui UI)) {
+// runSystray shows the icon and blocks until quit runs.
+func runSystray(start func(ui UI)) (err error) {
+	setQuit(systray.Quit)
 	ui := &systrayUI{}
 	systray.Run(func() {
 		systray.SetTitle("")
 		go start(ui)
 	}, nil)
+	return nil
 }
-
-// Quit removes the tray icon and makes RunUI return.
-func Quit() { systray.Quit() }

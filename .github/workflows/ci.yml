@@ -18,7 +18,12 @@ permissions:
 
 jobs:
   test:
-    runs-on: ${{ github.event.repository.visibility == 'public' && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
+    # One APE runs on both hosts, so the same suite runs on both.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ github.event.repository.visibility == 'public' && fromJSON('["ubuntu-latest","macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
+    runs-on: ${{ (github.event.repository.visibility == 'public' || !contains(fromJSON('["ubuntu-latest"]'), matrix.os)) && matrix.os || vars.CI_RUNNER || matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: wow-look-at-my/go-toolchain@lkgb

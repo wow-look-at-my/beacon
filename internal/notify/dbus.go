@@ -1,6 +1,4 @@
-//go:build linux
-
-// dbus_linux.go holds urgencyLow.
+// dbus.go holds urgencyLow.
 
 package notify
 
@@ -39,8 +37,8 @@ type dbusNotifier struct {
 	byID    map[uint32]string
 }
 
-// New connects to the session bus notification server.
-func New() (Notifier, error) {
+// newDBus connects to the session bus notification server.
+func newDBus() (Notifier, error) {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
 		return nil, fmt.Errorf("connect to the D-Bus session bus: %w", err)

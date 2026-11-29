@@ -1,5 +1,5 @@
-// Package client talks to a beacon daemon over its unix socket or over
-// HTTP(S) with a bearer token.
+// Package client talks to a beacon daemon. Over go-ipc shared memory on the
+// same machine, or over HTTP(S) with a bearer token from another machine.
 package client
 
 import (
@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -14,7 +15,9 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
+	ipc "github.com/wow-look-at-my/go-ipc"
 	"github.com/wow-look-at-my/tray-tool/internal/alert"
 	"github.com/wow-look-at-my/tray-tool/internal/runner"
 	"github.com/wow-look-at-my/tray-tool/internal/server"
@@ -29,7 +32,10 @@ type Client struct {
 	Name string
 }
 
-// New makes a client. server is "unix:/path/to.sock", a bare socket path,
+// DialTimeout is how long a local request waits for a daemon to appear.
+const DialTimeout = 3 * time.Second
+
+// New makes a client. server is "ipc:<name>" for a daemon on this machine,
 // or an http:// or https:// URL. A TCP server needs the token.
 func New(server, token string) (*Client, error) {
 	switch {
@@ -43,15 +49,20 @@ func New(server, token string) (*Client, error) {
 		}
 		return &Client{base: strings.TrimRight(u.String(), "/"), token: token, hc: &http.Client{}, Name: u.Host}, nil
 	case strings.Contains(server, "://"):
-		return nil, fmt.Errorf("server %q: want unix:/path, http://host:port or https://host:port", server)
+		return nil, fmt.Errorf("server %q: want ipc:<name>, http://host:port or https://host:port", server)
 	}
-	sock := strings.TrimPrefix(server, "unix:")
-	if sock == "" {
-		return nil, fmt.Errorf("server address is empty")
+	name, ok := strings.CutPrefix(server, "ipc:")
+	if !ok || name == "" {
+		return nil, fmt.Errorf("server %q: want ipc:<name>, http://host:port or https://host:port", server)
 	}
 	tr := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		var d net.Dialer
-		return d.DialContext(ctx, "unix", sock)
+		ctx, cancel := context.WithTimeout(ctx, DialTimeout)
+		defer cancel()
+		c, err := ipc.DialStream(ctx, name)
+		if errors.Is(err, context.DeadlineExceeded) {
+			return nil, fmt.Errorf("no daemon answers on ipc:%s (is `beacon daemon` running?)", name)
+		}
+		return c, err
 	}}
 	return &Client{base: "http://beacon", hc: &http.Client{Transport: tr}, Name: "local"}, nil
 }
