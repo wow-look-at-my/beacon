@@ -59,9 +59,20 @@ func TestMacTerminalNotifier(t *testing.T) {
 	assert.Equal(t, []string{"terminal-notifier", "-remove", "b"}, logged(t, log))
 	require.NoError(t, n.Close())
 
-	t.Setenv("FAKE_FAIL", "1")
-	require.ErrorContains(t, n.Show(alert.Alert{ID: "b", Title: "t"}), "nope")
+	// macOS can refuse terminal-notifier. The alert then goes through osascript.
+	t.Setenv("FAKE_FAIL", "terminal-notifier")
+	require.NoError(t, os.Remove(log))
+	require.NoError(t, n.Show(alert.Alert{ID: "b", Title: "disk full", Body: "97%", Severity: alert.Banner}))
+	got := logged(t, log)
+	assert.Equal(t, "terminal-notifier", got[0])
+	assert.Contains(t, got, "osascript")
+	assert.Equal(t, []string{"disk full", "97%"}, got[len(got)-2:])
 	require.ErrorContains(t, n.Retract("b"), "nope")
+
+	t.Setenv("FAKE_FAIL", "all")
+	err = n.Show(alert.Alert{ID: "b", Title: "t"})
+	require.ErrorContains(t, err, "terminal-notifier")
+	require.ErrorContains(t, err, "osascript")
 }
 
 func TestMacOsascriptFallback(t *testing.T) {
@@ -98,6 +109,6 @@ func TestMacRealNotification(t *testing.T) {
 	require.NoError(t, err)
 	defer n.Close()
 	t.Log(n.Describe())
-	require.NoError(t, n.Show(alert.Alert{ID: "beacon/test/ci", Title: "beacon CI", Body: "a test notification", Severity: alert.Banner}))
-	require.NoError(t, n.Retract("beacon/test/ci"))
+	require.NoError(t, n.Show(alert.Alert{ID: "beacon/test/ci", Title: "beacon CI", Body: "a test notification", Severity: alert.Banner}),
+		"a host that refuses terminal-notifier still shows the alert through osascript")
 }
