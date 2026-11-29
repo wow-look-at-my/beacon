@@ -11,8 +11,8 @@ import (
 )
 
 var listFlags struct {
-	all     bool
-	asJSON  bool
+	all    bool
+	asJSON bool
 }
 
 var listCmd = &cobra.Command{
