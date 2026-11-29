@@ -1,0 +1,67 @@
+# beacon
+
+Keyed desktop alerts for Linux and macOS. One Go binary that runs checks, keeps alert state, and shows a tray icon and notifications. Point several machines at one daemon and they share that state: ack on the laptop and the notification closes on the desktop too.
+
+## Why
+
+Turn on Do Not Disturb and leave it on. On GNOME, DnD still lets **critical** notifications through, and those stay. This is on screen until you act on them. beacon sends critical urgency only for alerts at `page` severity. Everything else lands in the tray menu or the message list.
+
+An alert has a key. A new key fires. A key that disappears resolves on its own. A key that stays active stays quiet. "CI is failing" is one alert, not one notification per poll.
+
+## Quick start
+
+```bash
+beacon config example > ~/.config/beacon/monitor.xml   # edit it
+beacon install                                         # daemon + tray now and at login
+beacon emit --key backup --severity page "backup failed"
+beacon list
+beacon ack backup
+```
+
+On macOS the monitor file lives at `~/Library/Application Support/beacon/monitor.xml` (see `beacon config path`).
+
+## Laptop + desktop
+
+```bash
+desktop$ beacon install --listen :7777
+desktop$ beacon token                # copy this to the laptop
+laptop$  beacon install --no-daemon --server http://desktop:7777 --token-file ~/.config/beacon/remote-token
+```
+
+Keep the port on a private network (WireGuard, Tailscale), or give the daemon `--tls-cert` and `--tls-key`. Every TCP request needs the token. The unix socket needs none and only you can open it.
+
+## Severities
+
+| Severity | What you see |
+| --- | --- |
+| `log` | Nothing. History only. |
+| `badge` | Tray icon and menu. No pop-up. |
+| `banner` | Normal notification. Hidden during DnD. |
+| `page` | Critical notification. Shows during DnD and stays until you act. |
+
+## Commands
+
+Run `beacon --help` for the list and `beacon <command> --help` for each one.
+
+## Platform notes
+
+- **Linux:** the tray needs a StatusNotifierItem host. On GNOME, that is the AppIndicator extension (`gnome-extensions enable ubuntu-appindicators@ubuntu.com`). The tray tells you when no host runs. Notifications still work without one.
+- **macOS:** the menu bar needs a cgo build, so build on a Mac with `go-toolchain --cgo`. Install `terminal-notifier` (`brew install terminal-notifier`) for notifications that can be retracted, opened, and shown during Focus.
+
+## Docs
+
+- [Monitor file format](skills/monitor-config/SKILL.md)
+- [Architecture](skills/architecture/SKILL.md)
+
+## Dependencies
+
+| Module | License |
+| --- | --- |
+| fyne.io/systray | Apache-2.0 |
+| github.com/godbus/dbus/v5 | BSD-2-Clause |
+| modernc.org/sqlite | BSD-3-Clause |
+| github.com/spf13/cobra | Apache-2.0 |
+| github.com/wow-look-at-my/api-dsl (pulls in Sprig) | MIT |
+| github.com/stretchr/testify (tests) | MIT |
+
+beacon itself is MIT.
