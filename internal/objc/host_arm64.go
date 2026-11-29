@@ -78,12 +78,11 @@ const (
 	syslibDLVersion = 6
 )
 
-// hostSyslib is nil on every host but macOS.
-//
 //go:linkname hostSyslib runtime.__syslib
 var hostSyslib *syslib
 
-// hostDL returns the host's dlopen, dlsym and dlerror.
+// hostDL returns the host's dlopen, dlsym and dlerror. The table pointer is
+// nil on every host but macOS.
 func hostDL() (dlopen, dlsym, dlerror uintptr, ok bool) {
 	lib := hostSyslib
 	if lib == nil || lib.magic != syslibMagic || lib.version < syslibDLVersion || lib.dlopen == 0 || lib.dlsym == 0 {
@@ -103,8 +102,7 @@ type ccall struct {
 
 func callOnStack(c *ccall)
 
-func actionStub()
-
+// actionStubAddr returns the address of actionStub, a method in call_arm64.s that only AppKit calls.
 func actionStubAddr() uintptr
 
 //go:linkname runtimeEntersyscall runtime.entersyscall
