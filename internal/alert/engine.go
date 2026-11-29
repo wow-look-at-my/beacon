@@ -5,6 +5,7 @@ package alert
 import (
 	"errors"
 	"fmt"
+	"github.com/wow-look-at-my/go-containers/set"
 	"sort"
 	"strings"
 	"sync"
@@ -175,10 +176,10 @@ func (e *Engine) ObserveCheck(source string, results []RuleResult, now time.Time
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, rr := range results {
-		seen := map[string]bool{}
+		seen := set.New[string]()
 		for _, in := range rr.Instances {
 			id := MakeID(source, rr.Rule.Name, in.Key)
-			seen[id] = true
+			seen.Add(id)
 			a, isNew := e.fresh(id, now)
 			a.Emitted = false
 			a.Source, a.Rule, a.Key = source, rr.Rule.Name, in.Key
@@ -200,7 +201,7 @@ func (e *Engine) ObserveCheck(source string, results []RuleResult, now time.Time
 			e.notifyIfDue(a, now)
 		}
 		for id, a := range e.alerts {
-			if a.Source != source || a.Rule != rr.Rule.Name || seen[id] || a.Emitted {
+			if a.Source != source || a.Rule != rr.Rule.Name || seen.Contains(id) || a.Emitted {
 				continue
 			}
 			switch a.State {
