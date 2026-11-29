@@ -1,5 +1,7 @@
 package runner
 
+import _ "embed"
+
 import (
 	"context"
 	"strings"
@@ -27,10 +29,7 @@ func byID(e *alert.Engine) map[string]alert.Alert {
 }
 
 func TestRunCheckJSON(t *testing.T) {
-	c := parse(t, `<check name="c" run="echo '{&quot;disks&quot;:[{&quot;dev&quot;:&quot;sda&quot;,&quot;errors&quot;:3},{&quot;dev&quot;:&quot;sdb&quot;,&quot;errors&quot;:0}],&quot;id&quot;:12345678901}'">
-		<alert name="d" over="disks" key="{{ .dev }}" severity="page" when="{{ gt .errors 0 }}"><title><value name="dev"/>: <value name="errors"/> errors</title></alert>
-		<alert name="id" severity="badge"><title>id <value name="id"/></title></alert>
-	</check>`)
+	c := parse(t, testRunCheckJSONXml)
 	e := alert.New(nil, nil)
 	r := New(e, time.Now)
 	r.Start(&config.Config{})
@@ -211,3 +210,6 @@ func TestLimitWriter(t *testing.T) {
 	assert.Equal(t, 2, n)
 	assert.Equal(t, "abc", b.String())
 }
+
+//go:embed testdata/test-run-check-json.xml
+var testRunCheckJSONXml string
