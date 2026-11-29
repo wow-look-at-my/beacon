@@ -3,6 +3,7 @@ package notify
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -76,6 +77,56 @@ func native(t *testing.T) *userNotifier {
 	return nativeUser
 }
 
+// nativeChildEnv marks the child process of runNativeChild.
+const nativeChildEnv = "BEACON_NATIVE_NOTIFICATION_CHILD"
+
+// runNativeChild runs TestNativeNotification in a child process first. A
+// fault inside AppKit kills the process with no message, and the test
+// binary with it. The child takes that fault instead, and this test then
+// fails with the crash report that macOS wrote for it.
+func runNativeChild(t *testing.T) {
+	started := time.Now()
+	cmd := exec.Command("/bin/sh", os.Args[0], "-test.run=^TestNativeNotification$", "-test.v")
+	cmd.Env = append(os.Environ(), nativeChildEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	if len(out) > 6000 {
+		out = out[:6000]
+	}
+	t.Logf("child process:\n%s", out)
+	if err == nil {
+		return
+	}
+	t.Fatalf("the native notification child died: %v\n%s", err, crashReport(started))
+}
+
+// crashReport returns the start of the crash report that macOS wrote after
+// the given time. The system writes it a few seconds after the fault.
+func crashReport(after time.Time) string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "no crash report: " + err.Error()
+	}
+	dir := filepath.Join(home, "Library", "Logs", "DiagnosticReports")
+	for deadline := time.Now().Add(45 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			info, err := e.Info()
+			if err != nil || info.ModTime().Before(after) {
+				continue
+			}
+			body, err := os.ReadFile(filepath.Join(dir, e.Name()))
+			if err != nil {
+				continue
+			}
+			if len(body) > 14000 {
+				body = body[:14000]
+			}
+			return "crash report " + e.Name() + ":\n" + string(body)
+		}
+	}
+	return "macOS wrote no crash report under " + dir
+}
+
 func TestNativeRegisterFailure(t *testing.T) {
 	if fakeHost == nil {
 		t.Skip("a Mac registers the bundle for real in TestNativeNotification")
@@ -89,6 +140,9 @@ func TestNativeRegisterFailure(t *testing.T) {
 // TestNativeNotification posts through the notification center under beacon's
 // own identity: the real center on a macOS host, the in-memory one elsewhere.
 func TestNativeNotification(t *testing.T) {
+	if fakeHost == nil && os.Getenv(nativeChildEnv) == "" {
+		runNativeChild(t)
+	}
 	u := native(t)
 	t.Log(u.Describe())
 	assert.Contains(t, u.Describe(), BundleID)
