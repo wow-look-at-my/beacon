@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/wow-look-at-my/tray-tool/internal/alert"
+	"github.com/wow-look-at-my/beacon/internal/alert"
 )
 
 func TestExampleParses(t *testing.T) {

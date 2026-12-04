@@ -16,12 +16,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wow-look-at-my/beacon/internal/alert"
+	"github.com/wow-look-at-my/beacon/internal/config"
+	"github.com/wow-look-at-my/beacon/internal/runner"
+	"github.com/wow-look-at-my/beacon/internal/server"
+	"github.com/wow-look-at-my/beacon/internal/store"
 	ipc "github.com/wow-look-at-my/go-ipc"
-	"github.com/wow-look-at-my/tray-tool/internal/alert"
-	"github.com/wow-look-at-my/tray-tool/internal/config"
-	"github.com/wow-look-at-my/tray-tool/internal/runner"
-	"github.com/wow-look-at-my/tray-tool/internal/server"
-	"github.com/wow-look-at-my/tray-tool/internal/store"
 )
 
 // Options configures a daemon.

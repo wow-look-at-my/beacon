@@ -7,7 +7,7 @@
 <monitor version="1">
 	<!-- Any command that prints JSON works. api-cli fits: no-format output is the decoded body. -->
 	<check name="ci" every="60s">
-		<run>gh run list --repo wow-look-at-my/tray-tool --limit 20 --json databaseId,name,conclusion,url</run>
+		<run>gh run list --repo wow-look-at-my/beacon --limit 20 --json databaseId,name,conclusion,url</run>
 		<alert name="failed" key="{{ .databaseId }}" severity="badge"
 		       when="{{ eq .conclusion &quot;failure&quot; }}">
 			<title>CI failed: <value name="name"/></title>

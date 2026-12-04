@@ -5,7 +5,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/wow-look-at-my/tray-tool/internal/objc"
+	"github.com/wow-look-at-my/beacon/internal/objc"
 )
 
 // mainThread carries work to the main thread.

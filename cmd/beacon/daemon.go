@@ -8,8 +8,8 @@ import (
 	"syscall"
 
 	"github.com/spf13/cobra"
-	"github.com/wow-look-at-my/tray-tool/internal/daemon"
-	"github.com/wow-look-at-my/tray-tool/internal/paths"
+	"github.com/wow-look-at-my/beacon/internal/daemon"
+	"github.com/wow-look-at-my/beacon/internal/paths"
 )
 
 var daemonFlags struct {

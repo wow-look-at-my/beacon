@@ -6,7 +6,7 @@ import (
 	"runtime"
 
 	"github.com/spf13/cobra"
-	"github.com/wow-look-at-my/tray-tool/internal/install"
+	"github.com/wow-look-at-my/beacon/internal/install"
 )
 
 var installFlags struct {

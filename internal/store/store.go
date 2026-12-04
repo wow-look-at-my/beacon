@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/wow-look-at-my/tray-tool/internal/alert"
+	"github.com/wow-look-at-my/beacon/internal/alert"
 	_ "modernc.org/sqlite"
 )
 

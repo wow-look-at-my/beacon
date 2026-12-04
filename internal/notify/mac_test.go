@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/wow-look-at-my/tray-tool/internal/alert"
+	"github.com/wow-look-at-my/beacon/internal/alert"
 )
 
 // fakeTools puts stand-ins with the given names first, and alone, on PATH.

@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/wow-look-at-my/tray-tool/internal/objc"
+	"github.com/wow-look-at-my/beacon/internal/objc"
 )
 
 // TestMenuBarNative makes an NSStatusItem (a real one on a macOS host, the

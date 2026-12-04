@@ -10,7 +10,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/wow-look-at-my/tray-tool/internal/objc"
+	"github.com/wow-look-at-my/beacon/internal/objc"
 )
 
 const (
