@@ -52,9 +52,6 @@ const (
 	KindSystem = "system"
 )
 
-// autoOwn says whether KindAuto picks beacon's own cards on Linux.
-const autoOwn = false
-
 // New makes the notifier of one kind. KindAuto is beacon's own cards where
 // it can draw them, and the notifications of the system elsewhere.
 func New(kind string) (Notifier, error) {
@@ -67,7 +64,7 @@ func New(kind string) (Notifier, error) {
 		}
 		return newOwn()
 	case KindAuto, "":
-		if runtime.GOOS != "linux" || !autoOwn {
+		if runtime.GOOS != "linux" {
 			return newSystem()
 		}
 		n, err := newOwn()
