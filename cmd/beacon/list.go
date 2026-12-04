@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -60,7 +61,11 @@ var listCmd = &cobra.Command{
 			if a.Silenced(now) {
 				state += " (silenced)"
 			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", a.ID, state, a.Severity, ago(a.Since), a.Title)
+			title := a.Title
+			if len(a.Choices) > 0 {
+				title += " [" + strings.Join(a.Choices, "|") + "]"
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", a.ID, state, a.Severity, ago(a.Since), title)
 		}
 		return w.Flush()
 	},

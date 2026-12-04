@@ -187,6 +187,13 @@ func (c *Client) Silence(ctx context.Context, q, d string) (alert.Alert, error) 
 	return a, err
 }
 
+// Answer picks a choice on the alert that q names. The alert resolves.
+func (c *Client) Answer(ctx context.Context, q, choice string) (alert.Alert, error) {
+	var a alert.Alert
+	err := c.do(ctx, http.MethodPost, "/v1/answer", server.AnswerReq{ID: q, Choice: choice}, &a)
+	return a, err
+}
+
 // Pause holds back every pop for d. "0" resumes.
 func (c *Client) Pause(ctx context.Context, d string) (server.State, error) {
 	var s server.State

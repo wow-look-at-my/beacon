@@ -51,6 +51,12 @@ type SilenceReq struct {
 	For string `json:"for"`
 }
 
+// AnswerReq is the body of POST /v1/answer.
+type AnswerReq struct {
+	ID     string `json:"id"`
+	Choice string `json:"choice"`
+}
+
 // PauseReq is the body of POST /v1/pause. An empty or zero For resumes.
 type PauseReq struct {
 	For string `json:"for"`
@@ -69,6 +75,7 @@ func (s *Server) Handler(token string) http.Handler {
 	mux.HandleFunc("POST /v1/resolve", s.target(s.Eng.Resolve))
 	mux.HandleFunc("POST /v1/unsilence", s.target(s.Eng.Unsilence))
 	mux.HandleFunc("POST /v1/silence", s.silence)
+	mux.HandleFunc("POST /v1/answer", s.answer)
 	mux.HandleFunc("POST /v1/pause", s.pause)
 	mux.HandleFunc("POST /v1/reload", s.reload)
 	if token == "" {
@@ -205,6 +212,25 @@ func (s *Server) silence(w http.ResponseWriter, r *http.Request) {
 	}
 	now := s.Now()
 	a, err := s.Eng.Silence(id, now.Add(d), now)
+	if err != nil {
+		writeErr(w, errCode(err), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, a)
+}
+
+func (s *Server) answer(w http.ResponseWriter, r *http.Request) {
+	var req AnswerReq
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	id, err := s.Eng.Find(req.ID)
+	if err != nil {
+		writeErr(w, errCode(err), err)
+		return
+	}
+	a, err := s.Eng.Answer(id, req.Choice, s.Now())
 	if err != nil {
 		writeErr(w, errCode(err), err)
 		return

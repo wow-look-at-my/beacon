@@ -83,6 +83,10 @@ type Alert struct {
 	Emitted  bool     `json:"emitted,omitempty"`
 	State    State    `json:"state"`
 
+	// Choices are the answers a tray offers. Answer is the one that was picked.
+	Choices []string `json:"choices,omitempty"`
+	Answer  string   `json:"answer,omitempty"`
+
 	Since         time.Time `json:"since"`
 	FiredAt       time.Time `json:"fired_at,omitzero"`
 	NotifiedAt    time.Time `json:"notified_at,omitzero"`

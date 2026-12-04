@@ -16,6 +16,9 @@ const (
 	ActionDefault = "default"
 )
 
+// ChoicePrefix starts the action name of a click on one of the alert's choices.
+const ChoicePrefix = "choice:"
+
 // Action is one click on a notification.
 type Action struct {
 	AlertID string

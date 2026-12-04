@@ -116,6 +116,10 @@ func (t *Tray) handleActions(ctx context.Context) {
 }
 
 func (t *Tray) act(ctx context.Context, a notify.Action) {
+	if choice, ok := strings.CutPrefix(a.Name, notify.ChoicePrefix); ok {
+		t.do(func() error { _, err := t.c.Answer(ctx, a.AlertID, choice); return err }, "answer "+a.AlertID)
+		return
+	}
 	switch a.Name {
 	case notify.ActionAck:
 		t.do(func() error { _, err := t.c.Ack(ctx, a.AlertID); return err }, "ack "+a.AlertID)
@@ -289,7 +293,7 @@ func (v view) key() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%v|%s|%d|", v.connected, v.connErr, v.paused.Unix())
 	for _, a := range v.active {
-		fmt.Fprintf(&b, "%s,%s,%s,%s,%d,%s;", a.ID, a.State, a.Severity, a.Title, a.SilencedUntil.Unix(), a.URL)
+		fmt.Fprintf(&b, "%s,%s,%s,%s,%d,%s,%q;", a.ID, a.State, a.Severity, a.Title, a.SilencedUntil.Unix(), a.URL, a.Choices)
 	}
 	return b.String()
 }
@@ -386,6 +390,11 @@ func (t *Tray) menu(v view) []MenuItem {
 		if a.URL != "" {
 			url := a.URL
 			sub = append(sub, MenuItem{Title: "Open link", OnClick: func() { t.do(func() error { return t.open(url) }, "open "+url) }})
+		}
+		for _, choice := range a.Choices {
+			sub = append(sub, MenuItem{Title: choice, OnClick: func() {
+				t.do(func() error { _, err := t.c.Answer(ctx, id, choice); return err }, "answer "+id)
+			}})
 		}
 		if a.State == alert.Firing {
 			sub = append(sub, MenuItem{Title: "Ack", OnClick: func() { t.do(func() error { _, err := t.c.Ack(ctx, id); return err }, "ack "+id) }})

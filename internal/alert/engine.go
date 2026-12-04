@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/wow-look-at-my/go-containers/set"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -49,6 +50,7 @@ type EmitSpec struct {
 	TTL      time.Duration `json:"ttl,omitempty"`
 	Repeat   time.Duration `json:"repeat,omitempty"`
 	Resolve  bool          `json:"resolve,omitempty"`
+	Choices  []string      `json:"choices,omitempty"`
 }
 
 // ErrNotFound is returned when no alert matches an ID or a query.
@@ -261,11 +263,18 @@ func (e *Engine) Emit(s EmitSpec, now time.Time) (Alert, error) {
 	if s.Title == "" {
 		return Alert{}, errors.New("emit: title is required")
 	}
+	if err := checkChoices(s.Choices); err != nil {
+		return Alert{}, err
+	}
 	a, isNew := e.fresh(id, now)
 	a.Emitted = true
 	oldSev := a.Severity
 	a.Source, a.Rule, a.Key, a.Origin, a.Repeat = s.Source, s.Rule, s.Key, s.Origin, s.Repeat
 	changed := setContent(a, s.Severity, s.Title, s.Body, s.URL)
+	if !slices.Equal(a.Choices, s.Choices) {
+		a.Choices = slices.Clone(s.Choices)
+		changed = true
+	}
 	a.ExpiresAt = time.Time{}
 	if s.TTL > 0 {
 		a.ExpiresAt = now.Add(s.TTL)
