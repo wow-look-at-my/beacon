@@ -36,7 +36,6 @@ beacon progress --key build --value 12/40
 beacon progress --key build --done
 ```
 
-<<<<<<< HEAD
 The item shows as a card with a bar. It also sits in the tray menu, apart from the alerts, and the icon shows the percent. It stays until `--done`. With no `--value`, it shows work whose end is not known. Give `--ttl` on each call, and a script that dies does not leave the item behind.
 
 ## Cards
@@ -49,9 +48,6 @@ On Linux, beacon draws each alert itself, as a card in the top right corner. It 
 - Cards need an X display: Xorg, or XWayland in a Wayland session. `BEACON_SCALE` sets the size when the desktop's DPI is not right.
 
 `beacon tray --notifier system` uses the desktop's notifications in place of cards. macOS always does.
-=======
-The item sits in the tray menu with a bar, apart from the alerts, and the icon shows the percent. It stays until `--done`. With no `--value`, it shows work whose end is not known. Give `--ttl` on each call, and a script that dies does not leave the item behind.
->>>>>>> origin/master
 
 ## Laptop + desktop
 
