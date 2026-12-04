@@ -12,8 +12,8 @@ import (
 	"time"
 
 	apidsl "github.com/wow-look-at-my/api-dsl"
-	"github.com/wow-look-at-my/go-containers/set"
 	"github.com/wow-look-at-my/beacon/internal/alert"
+	"github.com/wow-look-at-my/go-containers/set"
 )
 
 // Decode modes for command output.
