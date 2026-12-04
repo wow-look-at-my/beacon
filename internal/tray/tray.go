@@ -175,10 +175,9 @@ func (t *Tray) handle(name string, data []byte) {
 	t.render()
 }
 
-// snapshot replaces the state after a (re)connect. An alert that stays up
-// and is still firing and unseen pops again, because this process may have
-// missed it.
-// A notification for an alert that is no longer firing goes away.
+// snapshot replaces the state after a (re)connect. An alert that stays up and
+// is still firing and unseen pops again, because this process may have missed
+// it. A notification for an alert that is no longer firing goes away.
 func (t *Tray) snapshot(st server.State) {
 	now := t.now()
 	t.mu.Lock()
