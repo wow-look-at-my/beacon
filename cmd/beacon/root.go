@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"github.com/wow-look-at-my/tray-tool/internal/client"
-	"github.com/wow-look-at-my/tray-tool/internal/paths"
+	"github.com/wow-look-at-my/beacon/internal/client"
+	"github.com/wow-look-at-my/beacon/internal/paths"
 )
 
 var rootCmd = &cobra.Command{

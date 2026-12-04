@@ -8,10 +8,10 @@ import (
 	"syscall"
 
 	"github.com/spf13/cobra"
-	"github.com/wow-look-at-my/tray-tool/internal/alert"
-	"github.com/wow-look-at-my/tray-tool/internal/notify"
-	"github.com/wow-look-at-my/tray-tool/internal/paths"
-	"github.com/wow-look-at-my/tray-tool/internal/tray"
+	"github.com/wow-look-at-my/beacon/internal/alert"
+	"github.com/wow-look-at-my/beacon/internal/notify"
+	"github.com/wow-look-at-my/beacon/internal/paths"
+	"github.com/wow-look-at-my/beacon/internal/tray"
 )
 
 var trayCmd = &cobra.Command{

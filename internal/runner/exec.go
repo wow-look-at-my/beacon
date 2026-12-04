@@ -12,7 +12,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/wow-look-at-my/tray-tool/internal/config"
+	"github.com/wow-look-at-my/beacon/internal/config"
 )
 
 // maxOutput caps how much stdout a check may print.

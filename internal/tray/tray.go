@@ -13,10 +13,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wow-look-at-my/tray-tool/internal/alert"
-	"github.com/wow-look-at-my/tray-tool/internal/client"
-	"github.com/wow-look-at-my/tray-tool/internal/notify"
-	"github.com/wow-look-at-my/tray-tool/internal/server"
+	"github.com/wow-look-at-my/beacon/internal/alert"
+	"github.com/wow-look-at-my/beacon/internal/client"
+	"github.com/wow-look-at-my/beacon/internal/notify"
+	"github.com/wow-look-at-my/beacon/internal/server"
 )
 
 // MenuItem is one entry of the tray menu.

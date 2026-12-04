@@ -13,10 +13,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/wow-look-at-my/tray-tool/internal/alert"
-	"github.com/wow-look-at-my/tray-tool/internal/client"
-	"github.com/wow-look-at-my/tray-tool/internal/daemon"
-	"github.com/wow-look-at-my/tray-tool/internal/notify"
+	"github.com/wow-look-at-my/beacon/internal/alert"
+	"github.com/wow-look-at-my/beacon/internal/client"
+	"github.com/wow-look-at-my/beacon/internal/daemon"
+	"github.com/wow-look-at-my/beacon/internal/notify"
 )
 
 type fakeUI struct {

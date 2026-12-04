@@ -5,7 +5,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/wow-look-at-my/tray-tool/internal/objc"
+	"github.com/wow-look-at-my/beacon/internal/objc"
 )
 
 // fakeHost is the in-memory Objective-C runtime, or nil on a macOS host.

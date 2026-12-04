@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"runtime"
 
-	"github.com/wow-look-at-my/tray-tool/internal/alert"
+	"github.com/wow-look-at-my/beacon/internal/alert"
 )
 
 // Action names a button on a notification.

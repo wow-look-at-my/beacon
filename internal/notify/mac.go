@@ -9,9 +9,9 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/wow-look-at-my/tray-tool/internal/alert"
-	"github.com/wow-look-at-my/tray-tool/internal/objc"
-	"github.com/wow-look-at-my/tray-tool/internal/paths"
+	"github.com/wow-look-at-my/beacon/internal/alert"
+	"github.com/wow-look-at-my/beacon/internal/objc"
+	"github.com/wow-look-at-my/beacon/internal/paths"
 )
 
 // macNotifier runs terminal-notifier when it is on PATH.

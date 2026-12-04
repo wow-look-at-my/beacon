@@ -1,4 +1,4 @@
-module github.com/wow-look-at-my/tray-tool
+module github.com/wow-look-at-my/beacon
 
 go 1.26.0
 

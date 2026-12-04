@@ -1,4 +1,4 @@
-# beacon (tray-tool)
+# beacon
 
 Keyed desktop alerts for Linux and macOS: `beacon daemon` runs checks and keeps state, `beacon tray` shows the icon and notifications, the CLI pushes and manages alerts. Several machines can share one daemon over TCP with a bearer token.
 

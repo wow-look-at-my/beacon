@@ -18,9 +18,9 @@ import (
 	"time"
 
 	ipc "github.com/wow-look-at-my/go-ipc"
-	"github.com/wow-look-at-my/tray-tool/internal/alert"
-	"github.com/wow-look-at-my/tray-tool/internal/runner"
-	"github.com/wow-look-at-my/tray-tool/internal/server"
+	"github.com/wow-look-at-my/beacon/internal/alert"
+	"github.com/wow-look-at-my/beacon/internal/runner"
+	"github.com/wow-look-at-my/beacon/internal/server"
 )
 
 // Client is a connection to one daemon.

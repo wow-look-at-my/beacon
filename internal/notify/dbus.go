@@ -9,7 +9,7 @@ import (
 	"sync"
 
 	"github.com/godbus/dbus/v5"
-	"github.com/wow-look-at-my/tray-tool/internal/alert"
+	"github.com/wow-look-at-my/beacon/internal/alert"
 )
 
 const (

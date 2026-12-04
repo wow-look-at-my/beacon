@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wow-look-at-my/tray-tool/internal/alert"
-	"github.com/wow-look-at-my/tray-tool/internal/config"
+	"github.com/wow-look-at-my/beacon/internal/alert"
+	"github.com/wow-look-at-my/beacon/internal/config"
 )
 
 // Status is what the runner knows about one source.
