@@ -38,9 +38,9 @@ func TestTakeStopsTheTrayThatHoldsTheLock(t *testing.T) {
 		<-exited
 	})
 	line, err := bufio.NewReader(out).ReadString('\n')
+	go func() { exited <- cmd.Wait() }()
 	require.NoError(t, err)
 	require.Equal(t, "locked\n", line)
-	go func() { exited <- cmd.Wait() }()
 
 	_, err = Lock(p)
 	require.ErrorContains(t, err, "already running")
