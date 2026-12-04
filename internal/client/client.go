@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -27,13 +28,22 @@ import (
 type Client struct {
 	base  string
 	token string
-	hc    *http.Client
+	// hc carries the event stream, which has no end, so it has no deadline.
+	hc *http.Client
+	// reply carries one call whose answer must come back.
+	reply *http.Client
 	// Name is how the daemon is shown to the user.
 	Name string
 }
 
 // DialTimeout is how long a local request waits for a daemon to appear.
 const DialTimeout = 3 * time.Second
+
+// ReplyTimeout is how long one call waits for the daemon's answer.
+const ReplyTimeout = 20 * time.Second
+
+// ErrNoDaemon says that nothing answered on the local IPC name at all.
+var ErrNoDaemon = errors.New("no daemon answers")
 
 // New makes a client. server is "ipc:<name>" for a daemon on this machine,
 // or an http:// or https:// URL. A TCP server needs the token.
@@ -47,7 +57,13 @@ func New(server, token string) (*Client, error) {
 		if token == "" {
 			return nil, fmt.Errorf("server %s is a TCP address, so a token is required (--token, BEACON_TOKEN, or --token-file)", server)
 		}
-		return &Client{base: strings.TrimRight(u.String(), "/"), token: token, hc: &http.Client{}, Name: u.Host}, nil
+		return &Client{
+			base:  strings.TrimRight(u.String(), "/"),
+			token: token,
+			Name:  u.Host,
+			hc:    &http.Client{},
+			reply: &http.Client{Timeout: ReplyTimeout},
+		}, nil
 	case strings.Contains(server, "://"):
 		return nil, fmt.Errorf("server %q: want ipc:<name>, http://host:port or https://host:port", server)
 	}
@@ -60,11 +76,18 @@ func New(server, token string) (*Client, error) {
 		defer cancel()
 		c, err := ipc.DialStream(ctx, name)
 		if errors.Is(err, context.DeadlineExceeded) {
-			return nil, fmt.Errorf("no daemon answers on ipc:%s (is `beacon daemon` running?)", name)
+			return nil, fmt.Errorf("%w on ipc:%s (is `beacon daemon` running?)", ErrNoDaemon, name)
 		}
 		return c, err
 	}}
-	return &Client{base: "http://beacon", hc: &http.Client{Transport: tr}, Name: "local"}, nil
+	// A stream that never answers would block the tray and every command for ever, so the wait for an answer's head is bounded here too.
+	tr.ResponseHeaderTimeout = ReplyTimeout
+	return &Client{
+		base:  "http://beacon",
+		Name:  "local",
+		hc:    &http.Client{Transport: tr},
+		reply: &http.Client{Transport: tr, Timeout: ReplyTimeout},
+	}, nil
 }
 
 // Error is a non-2xx answer from the daemon.
@@ -76,6 +99,24 @@ type Error struct {
 func (e *Error) Error() string { return fmt.Sprintf("daemon answered %d: %s", e.Status, e.Message) }
 
 func (c *Client) request(ctx context.Context, method, path string, body any) (*http.Response, error) {
+	return c.requestWith(ctx, c.hc, method, path, body)
+}
+
+// requestReply sends one call and waits for its answer. A local stream has
+// been seen to carry a request and never answer it. A call that gets no
+// answer in ReplyTimeout is sent once more on a new connection. Every call
+// sets the state of a named alert, so a second attempt of a lost one changes
+// nothing.
+func (c *Client) requestReply(ctx context.Context, method, path string, body any) (*http.Response, error) {
+	resp, err := c.requestWith(ctx, c.reply, method, path, body)
+	if err == nil || ctx.Err() != nil || errors.Is(err, ErrNoDaemon) {
+		return resp, err
+	}
+	slog.Warn("no answer from the daemon in time; sending the request once more", "daemon", c.Name, "err", err)
+	return c.requestWith(ctx, c.reply, method, path, body)
+}
+
+func (c *Client) requestWith(ctx context.Context, hc *http.Client, method, path string, body any) (*http.Response, error) {
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -94,7 +135,7 @@ func (c *Client) request(ctx context.Context, method, path string, body any) (*h
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
-	resp, err := c.hc.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("connect to daemon (%s): %w", c.Name, err)
 	}
@@ -113,7 +154,7 @@ func (c *Client) request(ctx context.Context, method, path string, body any) (*h
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
-	resp, err := c.request(ctx, method, path, body)
+	resp, err := c.requestReply(ctx, method, path, body)
 	if err != nil {
 		return err
 	}

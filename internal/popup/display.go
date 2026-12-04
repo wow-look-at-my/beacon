@@ -32,7 +32,7 @@ type Click struct {
 type winID uint32
 
 // backend is the part of a window system that the cards need. The X11 one
-// is in x11.go. A test uses a fake.
+// is in xserver.go. A test uses a fake.
 type backend interface {
 	// create makes an unmapped window with no frame and no margin.
 	create(size image.Point, name string) (winID, error)
