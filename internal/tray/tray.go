@@ -225,6 +225,23 @@ func (t *Tray) event(ev alert.Event) {
 	case ev.Kind == alert.EvResolve, ev.Kind == alert.EvRemove,
 		a.State == alert.Acked, a.Silenced(now):
 		t.retract(a.ID)
+	default:
+		t.redraw(a)
+	}
+}
+
+// redraw sends a change of an alert that is on screen to a notifier that
+// draws in place. That is how a progress bar moves.
+func (t *Tray) redraw(a alert.Alert) {
+	u, ok := t.n.(notify.Updater)
+	t.mu.Lock()
+	shown := t.shown[a.ID]
+	t.mu.Unlock()
+	if !ok || !shown {
+		return
+	}
+	if err := u.Update(a); err != nil {
+		slog.Error("notification update failed", "alert", a.ID, "err", err)
 	}
 }
 

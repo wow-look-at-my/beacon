@@ -4,6 +4,7 @@ package notify
 
 import (
 	"fmt"
+	"log/slog"
 	"runtime"
 
 	"github.com/wow-look-at-my/beacon/internal/alert"
@@ -38,9 +39,51 @@ type Notifier interface {
 	Close() error
 }
 
-// New picks the backend for the host this process runs on. One binary runs on
-// Linux and macOS, so the choice is made at run time and not by a build tag.
-func New() (Notifier, error) {
+// Updater is a Notifier that redraws a notification in place. The tray sends
+// it each change of an alert that is on screen.
+type Updater interface {
+	Update(a alert.Alert) error
+}
+
+// The kinds of notifier that New takes.
+const (
+	KindAuto   = "auto"
+	KindOwn    = "own"
+	KindSystem = "system"
+)
+
+// autoOwn says whether KindAuto picks beacon's own cards on Linux.
+const autoOwn = false
+
+// New makes the notifier of one kind. KindAuto is beacon's own cards where
+// it can draw them, and the notifications of the system elsewhere.
+func New(kind string) (Notifier, error) {
+	switch kind {
+	case KindSystem:
+		return newSystem()
+	case KindOwn:
+		if runtime.GOOS != "linux" {
+			return nil, fmt.Errorf("beacon draws its own cards on Linux only; use --notifier %s on %s", KindSystem, runtime.GOOS)
+		}
+		return newOwn()
+	case KindAuto, "":
+		if runtime.GOOS != "linux" || !autoOwn {
+			return newSystem()
+		}
+		n, err := newOwn()
+		if err == nil {
+			return n, nil
+		}
+		slog.Warn("beacon cannot draw its own cards; it uses the system notifications", "err", err)
+		return newSystem()
+	}
+	return nil, fmt.Errorf("unknown notifier %q (want %s, %s or %s)", kind, KindAuto, KindOwn, KindSystem)
+}
+
+// newSystem picks the backend of the host this process runs on. One binary
+// runs on Linux and macOS, so the choice is made at run time and not by a
+// build tag.
+func newSystem() (Notifier, error) {
 	switch runtime.GOOS {
 	case "linux":
 		return newDBus()
