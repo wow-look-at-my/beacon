@@ -87,7 +87,7 @@ func TestCardIsAnExactWindowInTheTopRightCorner(t *testing.T) {
 	r.d.mu.Lock()
 	win := r.d.cards["q"].win
 	r.d.mu.Unlock()
-	attr, err := xproto.GetWindowAttributes(r.user, win).Reply()
+	attr, err := xproto.GetWindowAttributes(r.user, xproto.Window(win)).Reply()
 	require.NoError(t, err)
 	assert.True(t, attr.OverrideRedirect, "no window manager adds a frame or a margin")
 	assert.Equal(t, byte(xproto.MapStateViewable), attr.MapState)
