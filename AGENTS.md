@@ -9,5 +9,6 @@ Keyed desktop alerts for Linux and macOS: `beacon daemon` runs checks and keeps 
 - The daemon decides every pop. A tray shows a notification only on a `notify` event.
 - No cgo. The binary is one APE (`GOOS=cosmo`) for Linux and macOS. Pick a platform with `runtime.GOOS` at run time, not with a `linux` or `darwin` build tag.
 - An APE starts through a shell: `/bin/sh /path/beacon ...`. Never exec it directly from a unit, a plist or a script.
-- D-Bus tests need `dbus-daemon` on the machine.
+- D-Bus tests need `dbus-daemon` on the machine. The card tests need `Xvfb`.
+- On Linux, beacon draws its notifications itself (`internal/popup`): one exact X11 window per card, no toolkit. The system's notifications are the fallback.
 - CLI: one cobra command per file in `cmd/beacon`, each registers itself in `init()`.

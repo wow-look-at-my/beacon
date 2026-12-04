@@ -23,7 +23,8 @@ tray menu / CLI ──HTTP (ack, silence, pause, ...)──> server
 | `internal/server` | HTTP API and the SSE event stream. The same handler serves the local go-ipc stream (no token) and TCP (bearer token). |
 | `internal/daemon` | Wires the parts, owns the listeners, the reload and the tick. |
 | `internal/client` | The API client: `ipc:<name>` (a go-ipc stream, `ipc.DialStream`) or HTTP(S). |
-| `internal/notify` | Desktop notifications. |
+| `internal/notify` | Desktop notifications. `New(kind)` picks beacon's own cards or the system's backend. |
+| `internal/popup` | The cards beacon draws itself: layout and painting in pure Go (`card.go`), one X11 window per card (`x11.go`). It knows nothing of alerts. |
 | `internal/tray` | Follows one daemon, keeps the icon and menu current, pops and retracts notifications. The `UI` interface hides `fyne.io/systray`. |
 | `internal/install` | systemd user unit and XDG autostart on Linux, LaunchAgents on macOS. Templates in `templates/`. |
 | `cmd/beacon` | The CLI. One cobra command per file. |
@@ -65,8 +66,17 @@ beacon ships as one Actually Portable Executable, built with `GOOS=cosmo` and no
 
 | Host | Tray | Notifications |
 | --- | --- | --- |
-| Linux | `fyne.io/systray`: a StatusNotifierItem over D-Bus, pure Go (`systray.go`) | `org.freedesktop.Notifications` over D-Bus (`notify/dbus.go`) |
+| Linux | `fyne.io/systray`: a StatusNotifierItem over D-Bus, pure Go (`systray.go`) | beacon's own cards on the X display (`notify/own.go`, `internal/popup`). With `--notifier system`, or with no X display: `org.freedesktop.Notifications` over D-Bus (`notify/dbus.go`) |
 | macOS | A native `NSStatusItem` with an `NSMenu`, made in-process through `internal/objc` (`menubar.go`). Apple Silicon only. | `NSUserNotificationCenter`, in-process (`notify/usernote.go`). Fallback: terminal-notifier, else `osascript` (`notify/mac.go`) |
+
+## Cards (`internal/popup`)
+
+- **A card is one override-redirect X11 window of exactly its own size.** No window manager adds a frame, a shadow margin or focus. A click one pixel beside a card reaches the window under it. Keep it so: no shaped or transparent margin, no toolkit.
+- **`card.go` is pure.** `Layout` places a `Content` (title, body, bar, buttons) and lists every hit rectangle. `Draw` paints it into an `image.RGBA`. Add a part there, and test it with no X server.
+- **`x11.go` talks to the X server through `github.com/jezek/xgb`, pure Go.** It stacks the cards down from the top right corner of the primary monitor, inside `_NET_WORKAREA`. A card with no room stays unmapped until one above it goes.
+- **A card redraws in place.** The tray sends each change of an alert that is on screen to a notifier that is a `notify.Updater`. That is how a progress bar moves.
+- **Scale** comes from `BEACON_SCALE`, else from `Xft.dpi`. The fonts are the Go fonts, compiled in.
+- The X11 tests start a private `Xvfb` and click through XTEST.
 
 ## The Objective-C bridge (`internal/objc`)
 

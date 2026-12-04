@@ -228,6 +228,15 @@ func (d *Display) Show(id string, c Content, ttl time.Duration) error {
 	}
 	d.arrange()
 	d.paint(w)
+	return d.settle()
+}
+
+// settle waits until the X server did every request so far. The card is
+// then on the screen, and an error of the connection shows here.
+func (d *Display) settle() error {
+	if _, err := xproto.GetInputFocus(d.conn).Reply(); err != nil {
+		return fmt.Errorf("the X server did not answer: %w", err)
+	}
 	return nil
 }
 
@@ -264,6 +273,9 @@ func (d *Display) hide(id string) {
 		}
 	}
 	d.arrange()
+	if err := d.settle(); err != nil {
+		slog.Error("take a card down", "card", id, "err", err)
+	}
 }
 
 // expire takes a card down when its time is over. The pointer holds it up.

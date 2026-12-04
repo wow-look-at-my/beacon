@@ -25,7 +25,13 @@ func TestAnswerOverTheAPI(t *testing.T) {
 	var resolved []alert.Alert
 	evCtx, evCancel := context.WithCancel(ctx)
 	defer evCancel()
+	// The snapshot says the stream is open. An event before that is lost.
+	open := make(chan struct{})
 	go c.Events(evCtx, func(name string, data []byte) {
+		if name == "snapshot" {
+			close(open)
+			return
+		}
 		var ev alert.Event
 		if name != string(alert.EvResolve) || json.Unmarshal(data, &ev) != nil {
 			return
@@ -34,6 +40,11 @@ func TestAnswerOverTheAPI(t *testing.T) {
 		resolved = append(resolved, ev.Alert)
 		mu.Unlock()
 	})
+	select {
+	case <-open:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the event stream did not open")
+	}
 
 	a, err := c.Emit(ctx, alert.EmitSpec{Key: "q", Title: "allow it?", Severity: alert.Page, Choices: []string{"Allow", "Deny"}})
 	require.NoError(t, err)

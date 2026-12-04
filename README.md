@@ -36,7 +36,18 @@ beacon progress --key build --value 12/40
 beacon progress --key build --done
 ```
 
-The item sits in the tray menu with a bar, apart from the alerts, and the icon shows the percent. It stays until `--done`. With no `--value`, it shows work whose end is not known. Give `--ttl` on each call, and a script that dies does not leave the item behind.
+The item shows as a card with a bar. It also sits in the tray menu, apart from the alerts, and the icon shows the percent. It stays until `--done`. With no `--value`, it shows work whose end is not known. Give `--ttl` on each call, and a script that dies does not leave the item behind.
+
+## Cards
+
+On Linux, beacon draws each alert itself, as a card in the top right corner. It does not use the desktop's notifications.
+
+- A card is one plain window of exactly its own size. It has no frame and no shadow margin, so a click beside it reaches the window under it.
+- A card shows a bar for work that runs and a button for each choice. A bar moves in place.
+- A banner card goes away by itself. A page, a question and work that runs stay until they end. The cross hides a card on this machine only.
+- Cards need an X display: Xorg, or XWayland in a Wayland session. `BEACON_SCALE` sets the size when the desktop's DPI is not right.
+
+`beacon tray --notifier system` uses the desktop's notifications in place of cards. macOS always does.
 
 ## Laptop + desktop
 
@@ -54,8 +65,8 @@ Keep the port on a private network (WireGuard, Tailscale), or give the daemon `-
 | --- | --- |
 | `log` | Nothing. History only. |
 | `badge` | Tray icon and menu. No pop-up. |
-| `banner` | Normal notification. Hidden during DnD. |
-| `page` | Critical notification. Shows during DnD and stays until you act. |
+| `banner` | A card that goes away by itself. As a system notification: normal urgency, hidden during DnD. |
+| `page` | A card that stays until you act. As a system notification: critical urgency, shows during DnD. |
 
 ## Commands
 
