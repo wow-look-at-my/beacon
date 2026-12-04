@@ -65,6 +65,9 @@ var listCmd = &cobra.Command{
 			if len(a.Choices) > 0 {
 				title += " [" + strings.Join(a.Choices, "|") + "]"
 			}
+			if a.Progress != nil {
+				title += " [" + a.Progress.String() + "]"
+			}
 			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", a.ID, state, a.Severity, ago(a.Since), title)
 		}
 		return w.Flush()

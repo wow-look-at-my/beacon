@@ -136,6 +136,12 @@ func (n *dbusNotifier) Show(a alert.Alert) error {
 	if a.Severity == alert.Page {
 		hints["resident"] = dbus.MakeVariant(true)
 	}
+	// Some servers draw this hint as a bar. The others ignore it.
+	if a.Progress != nil {
+		if pct, ok := a.Progress.Percent(); ok {
+			hints["value"] = dbus.MakeVariant(int32(pct))
+		}
+	}
 	body := a.Body
 	if slices.Contains(n.caps, "body-markup") {
 		body = html.EscapeString(body)

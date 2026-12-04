@@ -28,6 +28,16 @@ answer=$(beacon ask --key deploy --choice Yes --choice No "Deploy to production?
 
 Every tray shows the choices, on the notification and in the menu. A pick on any machine resolves the alert, and `ask` prints the pick. `beacon answer deploy Yes` picks from a shell. `beacon ask --help` lists the exit statuses.
 
+## Show progress
+
+```bash
+beacon progress --key build --value 0/40 "Building the app"
+beacon progress --key build --value 12/40
+beacon progress --key build --done
+```
+
+The item sits in the tray menu with a bar, apart from the alerts, and the icon shows the percent. It stays until `--done`. With no `--value`, it shows work whose end is not known. Give `--ttl` on each call, and a script that dies does not leave the item behind.
+
 ## Laptop + desktop
 
 ```bash

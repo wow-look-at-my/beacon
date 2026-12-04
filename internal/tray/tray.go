@@ -258,6 +258,7 @@ type view struct {
 	connErr   string
 	paused    time.Time
 	active    []alert.Alert
+	tasks     []alert.Alert
 	firing    int
 	acked     int
 	top       alert.Severity
@@ -275,6 +276,10 @@ func (t *Tray) view() view {
 		if !a.Active() || a.Severity == alert.Log {
 			continue
 		}
+		if a.Progress != nil {
+			v.tasks = append(v.tasks, a)
+			continue
+		}
 		v.active = append(v.active, a)
 		if a.State == alert.Firing && !a.Silenced(now) {
 			v.firing++
@@ -286,6 +291,7 @@ func (t *Tray) view() view {
 		}
 	}
 	alert.Sort(v.active)
+	alert.Sort(v.tasks)
 	return v
 }
 
@@ -294,6 +300,9 @@ func (v view) key() string {
 	fmt.Fprintf(&b, "%v|%s|%d|", v.connected, v.connErr, v.paused.Unix())
 	for _, a := range v.active {
 		fmt.Fprintf(&b, "%s,%s,%s,%s,%d,%s,%q;", a.ID, a.State, a.Severity, a.Title, a.SilencedUntil.Unix(), a.URL, a.Choices)
+	}
+	for _, a := range v.tasks {
+		fmt.Fprintf(&b, "%s,%s,%s,%s,%d;", a.ID, a.Title, a.Body, a.URL, *a.Progress)
 	}
 	return b.String()
 }
@@ -311,6 +320,8 @@ func (v view) icon() IconSpec {
 			fill = colorBanner
 		}
 		return IconSpec{Fill: fill, Label: countLabel(v.firing)}
+	case len(v.tasks) > 0:
+		return IconSpec{Fill: colorBadge, Ring: true, Label: taskLabel(v.tasks)}
 	case v.acked > 0:
 		return IconSpec{Fill: colorQuiet, Label: countLabel(v.acked)}
 	}
@@ -318,15 +329,20 @@ func (v view) icon() IconSpec {
 }
 
 func (v view) summary() string {
-	switch {
-	case v.firing == 0 && v.acked == 0:
-		return "All clear"
-	case v.acked == 0:
-		return fmt.Sprintf("%d firing", v.firing)
-	case v.firing == 0:
-		return fmt.Sprintf("%d acked or silenced", v.acked)
+	var parts []string
+	if v.firing > 0 {
+		parts = append(parts, fmt.Sprintf("%d firing", v.firing))
 	}
-	return fmt.Sprintf("%d firing · %d acked or silenced", v.firing, v.acked)
+	if v.acked > 0 {
+		parts = append(parts, fmt.Sprintf("%d acked or silenced", v.acked))
+	}
+	if n := len(v.tasks); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d in progress", n))
+	}
+	if len(parts) == 0 {
+		return "All clear"
+	}
+	return strings.Join(parts, " · ")
 }
 
 func (t *Tray) render() {
@@ -365,6 +381,7 @@ func (t *Tray) menu(v view) []MenuItem {
 	if !v.paused.IsZero() {
 		items = append(items, MenuItem{Title: "Notifications paused until " + v.paused.Local().Format("15:04"), Disabled: true})
 	}
+	items = append(items, t.taskItems(v.tasks)...)
 	now := t.now()
 	shown := v.active
 	if len(shown) > MaxMenuAlerts {

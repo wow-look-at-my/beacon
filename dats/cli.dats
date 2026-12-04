@@ -111,3 +111,36 @@ tests:
 	  outputs:
 		stderr:
 			- "a title is required"
+
+	- desc: progress shows one item, moves it in place, and --done removes it
+	  cmd: 'bash {inputs.progress.sh} "${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon"'
+	  inputs:
+		copy:
+			progress.sh: fixtures/progress.sh
+	  exit: 0
+	  outputs:
+		stdout:
+			- "emit/event/build firing 0/40 (0%)"
+			- "emit/event/build firing 12/40 (30%)"
+			- "Building the app [12/40 (30%)]"
+			- "emit/event/build firing 80%"
+			- "linking shown: 1"
+			- "emit/event/build resolved"
+			- "no alerts"
+			- "history rows: 3"
+			- "no title status: 1"
+			- "a new alert needs a title"
+
+	- desc: progress needs a key
+	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" progress --value 10% building'
+	  exit: 1
+	  outputs:
+		stderr:
+			- "--key is required"
+
+	- desc: progress rejects a value it cannot read
+	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" progress --key k --value half building'
+	  exit: 1
+	  outputs:
+		stderr:
+			- "bad progress"
