@@ -90,6 +90,17 @@ func (r *Rule) Instance(item any) (inst alert.Instance, ok bool, err error) {
 	if inst.URL, err = render(r.Open, item); err != nil {
 		return inst, false, fmt.Errorf("alert %q: <open>: %w", r.Name, err)
 	}
+	if r.HasProgress {
+		s, err := render(r.Progress, item)
+		if err != nil {
+			return inst, false, fmt.Errorf("alert %q: <progress>: %w", r.Name, err)
+		}
+		p, err := alert.ParseProgress(s)
+		if err != nil {
+			return inst, false, fmt.Errorf("alert %q: <progress>: %w", r.Name, err)
+		}
+		inst.Progress = &p
+	}
 	return inst, true, nil
 }
 

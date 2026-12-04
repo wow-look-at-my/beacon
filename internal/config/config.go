@@ -53,8 +53,8 @@ type Stream struct {
 	Rules  []*Rule
 }
 
-// Rule turns decoded output into alert instances. Key, When, Title, Body
-// and Open are template source.
+// Rule turns decoded output into alert instances. Key, When, Title, Body,
+// Open and Progress are template source.
 type Rule struct {
 	Name     string
 	Over     string
@@ -67,6 +67,9 @@ type Rule struct {
 	Title    string
 	Body     string
 	Open     string
+	Progress string
+
+	HasProgress bool
 
 	keyDefaulted bool
 }
@@ -378,6 +381,8 @@ func parseRule(n *apidsl.Node, stream bool) (*Rule, error) {
 			r.Body = s
 		case "open":
 			r.Open = s
+		case "progress":
+			r.Progress, r.HasProgress = s, true
 		default:
 			return nil, fmt.Errorf("<alert name=%q>: unknown element <%s>", r.Name, c.Name())
 		}

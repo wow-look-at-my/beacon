@@ -21,12 +21,14 @@ type Rule struct {
 	Repeat   time.Duration
 }
 
-// Instance is one key that a rule found active in one observation.
+// Instance is one key that a rule found active in one observation. A nil
+// Progress leaves the progress of the alert as it is.
 type Instance struct {
-	Key   string
-	Title string
-	Body  string
-	URL   string
+	Key      string
+	Title    string
+	Body     string
+	URL      string
+	Progress *Progress
 }
 
 // RuleResult is the full set of active keys for one rule in one observation.
@@ -191,6 +193,7 @@ func (e *Engine) ObserveCheck(source string, results []RuleResult, now time.Time
 			a.Source, a.Rule, a.Key = source, rr.Rule.Name, in.Key
 			a.For, a.Repeat = rr.Rule.For, rr.Rule.Repeat
 			changed := setContent(a, rr.Rule.Severity, in.Title, in.Body, in.URL)
+			moved := in.Progress != nil && setProgress(a, in.Progress)
 			if a.State == Pending {
 				if now.Sub(a.Since) >= a.For {
 					e.fire(a, now)
@@ -201,8 +204,11 @@ func (e *Engine) ObserveCheck(source string, results []RuleResult, now time.Time
 				}
 				continue
 			}
-			if changed {
+			switch {
+			case changed:
 				e.send(EvUpdate, a, now, "changed")
+			case moved:
+				e.send(EvUpdate, a, now, NoteProgress)
 			}
 			e.notifyIfDue(a, now)
 		}

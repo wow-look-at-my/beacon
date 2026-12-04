@@ -22,7 +22,7 @@ func TestLinuxPlan(t *testing.T) {
 	assert.Contains(t, string(p.Files[1].Body), `Exec=/bin/sh "/opt/my apps/beacon" tray`)
 	assert.Equal(t, "/h/.local/share/applications/beacon.desktop", p.Files[2].Path)
 	assert.Equal(t, []string{"systemctl", "--user", "enable", "--now", "beacon.service"}, p.Commands[1])
-	assert.Equal(t, [][]string{{"/bin/sh", "/opt/my apps/beacon", "tray"}}, p.Spawn)
+	assert.Equal(t, [][]string{{"/bin/sh", "/opt/my apps/beacon", "tray", "--replace"}}, p.Spawn)
 }
 
 func TestTrayOnlyPlan(t *testing.T) {
