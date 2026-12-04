@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/wow-look-at-my/go-containers/set"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -49,10 +50,14 @@ type EmitSpec struct {
 	TTL      time.Duration `json:"ttl,omitempty"`
 	Repeat   time.Duration `json:"repeat,omitempty"`
 	Resolve  bool          `json:"resolve,omitempty"`
+	Choices  []string      `json:"choices,omitempty"`
 }
 
 // ErrNotFound is returned when no alert matches an ID or a query.
 var ErrNotFound = errors.New("no such alert")
+
+// ErrBadChoice is returned for a choice list or an answer the engine rejects.
+var ErrBadChoice = errors.New("bad choice")
 
 // ErrAmbiguous is returned when a query matches more than one alert.
 var ErrAmbiguous = errors.New("ambiguous alert")
@@ -261,11 +266,18 @@ func (e *Engine) Emit(s EmitSpec, now time.Time) (Alert, error) {
 	if s.Title == "" {
 		return Alert{}, errors.New("emit: title is required")
 	}
+	if err := checkChoices(s.Choices); err != nil {
+		return Alert{}, err
+	}
 	a, isNew := e.fresh(id, now)
 	a.Emitted = true
 	oldSev := a.Severity
 	a.Source, a.Rule, a.Key, a.Origin, a.Repeat = s.Source, s.Rule, s.Key, s.Origin, s.Repeat
 	changed := setContent(a, s.Severity, s.Title, s.Body, s.URL)
+	if !slices.Equal(a.Choices, s.Choices) {
+		a.Choices = slices.Clone(s.Choices)
+		changed = true
+	}
 	a.ExpiresAt = time.Time{}
 	if s.TTL > 0 {
 		a.ExpiresAt = now.Add(s.TTL)
@@ -345,6 +357,41 @@ func (e *Engine) Resolve(id string, now time.Time) (Alert, error) {
 		return Alert{}, err
 	}
 	e.resolve(a, now, "resolved by hand")
+	return *a, nil
+}
+
+// checkChoices rejects an empty choice and a choice that appears twice.
+func checkChoices(choices []string) error {
+	seen := set.New[string]()
+	for _, c := range choices {
+		if strings.TrimSpace(c) == "" {
+			return fmt.Errorf("%w: a choice is empty", ErrBadChoice)
+		}
+		if seen.Contains(c) {
+			return fmt.Errorf("%w: %q appears twice", ErrBadChoice, c)
+		}
+		seen.Add(c)
+	}
+	return nil
+}
+
+// Answer records the choice a person picked and resolves the alert. The
+// resolve event carries the answer to every client.
+func (e *Engine) Answer(id, choice string, now time.Time) (Alert, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	a, err := e.live(id)
+	if err != nil {
+		return Alert{}, err
+	}
+	if len(a.Choices) == 0 {
+		return Alert{}, fmt.Errorf("%w: %s takes no answer", ErrBadChoice, id)
+	}
+	if !slices.Contains(a.Choices, choice) {
+		return Alert{}, fmt.Errorf("%w: %q is not one of %s", ErrBadChoice, choice, strings.Join(a.Choices, ", "))
+	}
+	a.Answer = choice
+	e.resolve(a, now, "answered: "+choice)
 	return *a, nil
 }
 

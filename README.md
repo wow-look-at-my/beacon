@@ -20,6 +20,14 @@ beacon ack backup
 
 On macOS the monitor file lives at `~/Library/Application Support/beacon/monitor.xml` (see `beacon config path`).
 
+## Ask a question
+
+```bash
+answer=$(beacon ask --key deploy --choice Yes --choice No "Deploy to production?")
+```
+
+Every tray shows the choices, on the notification and in the menu. A pick on any machine resolves the alert, and `ask` prints the pick. `beacon answer deploy Yes` picks from a shell. Exit a later status means the alert ended with no answer.
+
 ## Laptop + desktop
 
 ```bash
@@ -46,7 +54,7 @@ Run `beacon --help` for the list and `beacon <command> --help` for each one.
 ## Platform notes
 
 - **Linux:** the tray needs a StatusNotifierItem host. On GNOME, that is the AppIndicator extension (`gnome-extensions enable ubuntu-appindicators@ubuntu.com`). The tray tells you when no host runs. Notifications still work without one.
-- **macOS:** the menu bar item is a native `NSStatusItem`, made in-process with no cgo and no helper. Apple Silicon only. Notifications are native too: beacon posts them itself as `io.pazer.beacon`, and they show under "beacon" in System Settings > Notifications. If macOS does not confirm a notification, beacon says so in its log and uses `terminal-notifier` or `osascript`.
+- **macOS:** the menu bar item is a native `NSStatusItem`, made in-process with no cgo and no helper. Apple Silicon only. Notifications are native too: beacon posts them itself as `io.pazer.beacon`, and they show under "beacon" in System Settings > Notifications. If macOS does not confirm a notification, beacon says so in its log and uses `terminal-notifier` or `osascript`. A macOS notification has no choice buttons, so answer a question from the menu bar.
 
 ## Docs
 

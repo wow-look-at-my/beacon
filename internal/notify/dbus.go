@@ -122,7 +122,13 @@ func (n *dbusNotifier) Show(a alert.Alert) error {
 	if a.URL != "" {
 		actions = append(actions, ActionOpen, "Open link")
 	}
-	actions = append(actions, ActionAck, "Ack")
+	// A question shows its choices in place of Ack. An ack does not answer it.
+	if len(a.Choices) == 0 {
+		actions = append(actions, ActionAck, "Ack")
+	}
+	for _, c := range a.Choices {
+		actions = append(actions, ChoicePrefix+c, c)
+	}
 	hints := map[string]dbus.Variant{
 		"urgency":       dbus.MakeVariant(urgency(a.Severity)),
 		"desktop-entry": dbus.MakeVariant(AppName),

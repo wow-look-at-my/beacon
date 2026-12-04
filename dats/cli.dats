@@ -86,3 +86,28 @@ tests:
 			- "emit/event/backup firing"
 			- "emit/event/backup acked"
 			- "emit/event/backup resolved"
+
+	- desc: ask prints the pick, reports no answer, and a signal withdraws it
+	  cmd: 'bash {inputs.ask.sh} "${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon"'
+	  inputs:
+		copy:
+			ask.sh: fixtures/ask.sh
+	  exit: 0
+	  outputs:
+		stdout:
+			- "allow it? [Allow|Deny]"
+			- "emit/event/q1 resolved Deny"
+			- "q1 said: Deny status: 0"
+			- "q2 said: [] status: 2"
+			- "the alert resolved with no answer"
+			- "bad answer status: 1"
+			- '"Maybe" is not one of Allow, Deny'
+			- "q3 status: 130"
+			- "no alerts"
+
+	- desc: ask with no title fails
+	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" ask --choice Yes'
+	  exit: 1
+	  outputs:
+		stderr:
+			- "a title is required"

@@ -57,9 +57,7 @@ one-off message that expires after an hour.
 			if f.resolve {
 				return errors.New("--resolve needs --key")
 			}
-			b := make([]byte, 6)
-			_, _ = rand.Read(b)
-			spec.Key = time.Now().Format("20060102-150405-") + hex.EncodeToString(b)
+			spec.Key = randomKey()
 			if spec.TTL == 0 {
 				spec.TTL = keylessTTL
 			}
@@ -80,6 +78,13 @@ one-off message that expires after an hour.
 		printf(cmd, "%s %s\n", a.ID, a.State)
 		return nil
 	},
+}
+
+// randomKey names an alert that the caller gave no key.
+func randomKey() string {
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	return time.Now().Format("20060102-150405-") + hex.EncodeToString(b)
 }
 
 func init() {

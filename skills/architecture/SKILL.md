@@ -32,6 +32,7 @@ tray menu / CLI ──HTTP (ack, silence, pause, ...)──> server
 
 - **The daemon decides when to pop.** A tray shows a notification only on an `notify` event. `for`, `repeat`, silences, quiet hours and the pause all live in the engine.
 - **State is central.** Every tray and CLI talks to one daemon. An ack anywhere is an `update` event everywhere, and each tray retracts its notification.
+- **An answer resolves the alert.** A pushed alert can carry choices. A pick sets `Answer` and resolves, so the `resolve` event carries the answer and each tray retracts. `beacon ask` waits for that event.
 - **A pop that a mute holds back stays due.** `NotifiedAt` stays zero until a pop goes out, and `Tick` sends it when the mute ends.
 - **A tray reconnect re-pops unseen pages.** The snapshot replaces the tray state. A firing, unsilenced page that this process has not shown pops again.
 - **No silent degradation.** A lost daemon shows a ring icon with `!`. A missing StatusNotifierItem host is logged and shown as a notification. A failed tray action pops a notification.
@@ -51,10 +52,11 @@ tray menu / CLI ──HTTP (ack, silence, pause, ...)──> server
 | `GET /v1/history?id=&limit=` | | events, newest first; `id` matches by substring |
 | `POST /v1/emit` | `alert.EmitSpec` | the alert |
 | `POST /v1/silence` | `{id, for}` | the alert |
+| `POST /v1/answer` | `{id, choice}` | the alert, resolved |
 | `POST /v1/pause` | `{for}` (empty or `0` resumes) | `{alerts, paused_until}` |
 | `POST /v1/reload` | | `{status}` |
 
-404 is no such alert, 409 is an ambiguous query, 401 is a missing or incorrect token.
+404 is no such alert, 409 is an ambiguous query, 401 is a missing or incorrect token. 400 covers a choice the alert does not offer.
 
 ## Platforms
 
