@@ -26,7 +26,7 @@ On macOS the monitor file lives at `~/Library/Application Support/beacon/monitor
 answer=$(beacon ask --key deploy --choice Yes --choice No "Deploy to production?")
 ```
 
-Every tray shows the choices, on the notification and in the menu. A pick on any machine resolves the alert, and `ask` prints the pick. `beacon answer deploy Yes` picks from a shell. Exit a later status means the alert ended with no answer.
+Every tray shows the choices, on the notification and in the menu. A pick on any machine resolves the alert, and `ask` prints the pick. `beacon answer deploy Yes` picks from a shell. `beacon ask --help` lists the exit statuses.
 
 ## Laptop + desktop
 
