@@ -88,6 +88,8 @@ Run `beacon --help` for the list and `beacon <command> --help` for each one.
 | --- | --- |
 | fyne.io/systray | Apache-2.0 |
 | github.com/godbus/dbus/v5 | BSD-2-Clause |
+| github.com/jezek/xgb | BSD-3-Clause |
+| golang.org/x/image | BSD-3-Clause |
 | modernc.org/sqlite | BSD-3-Clause |
 | github.com/spf13/cobra | Apache-2.0 |
 | github.com/wow-look-at-my/api-dsl (pulls in Sprig) | MIT |
