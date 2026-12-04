@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/wow-look-at-my/go-containers/set"
 )
 
 var accent = color.RGBA{0xd9, 0x2d, 0x20, 0xff}
@@ -70,12 +71,12 @@ func TestLongTextIsCutAndButtonsWrap(t *testing.T) {
 		many = append(many, Button{Label: l, Action: l})
 	}
 	w := Layout(Content{Accent: accent, Title: "where?", Buttons: many}, f)
-	rows := map[int]bool{}
+	rows := set.New[int]()
 	for _, h := range w.Hits[1:] {
-		rows[h.Rect.Min.Y] = true
+		rows.Add(h.Rect.Min.Y)
 		assert.LessOrEqual(t, h.Rect.Max.X, cardWidth-pad)
 	}
-	assert.Greater(t, len(rows), 1, "buttons that do not fit go to a new row")
+	assert.Greater(t, rows.Len(), 1, "buttons that do not fit go to a new row")
 }
 
 func TestDrawPaintsTheBarAndTheHover(t *testing.T) {
@@ -98,9 +99,9 @@ func TestDrawPaintsTheBarAndTheHover(t *testing.T) {
 	open := Layout(Content{Accent: accent, Title: "Working", Bar: &Bar{}}, f)
 	oimg := open.Draw(-1)
 	omid := (open.bar.Min.Y + open.bar.Max.Y) / 2
-	seen := map[color.RGBA]bool{}
+	seen := set.New[color.RGBA]()
 	for x := open.bar.Min.X; x < open.bar.Max.X; x++ {
-		seen[oimg.RGBAAt(x, omid)] = true
+		seen.Add(oimg.RGBAAt(x, omid))
 	}
-	assert.True(t, seen[accent] && seen[colTrack], "work with no known end shows blocks along the track")
+	assert.True(t, seen.Contains(accent) && seen.Contains(colTrack), "work with no known end shows blocks along the track")
 }

@@ -185,16 +185,21 @@ func TestACardWithNoRoomWaits(t *testing.T) {
 		ids[i] = string(rune('a' + i))
 		require.NoError(t, r.d.Show(ids[i], question, 0))
 	}
-	r.d.mu.Lock()
-	last := r.d.cards[ids[n-1]].mapped
-	r.d.mu.Unlock()
-	assert.False(t, last, "a card that does not fit on the screen is not shown over the edge")
-	r.d.Hide(ids[0])
-	r.d.Hide(ids[1])
-	r.d.mu.Lock()
-	last = r.d.cards[ids[n-1]].mapped
-	r.d.mu.Unlock()
-	assert.True(t, last, "it shows when the cards above it go")
+	lastShown := func() bool {
+		r.d.mu.Lock()
+		defer r.d.mu.Unlock()
+		return r.d.cards[ids[n-1]].mapped
+	}
+	assert.False(t, lastShown(), "a card that does not fit on the screen is not shown over the edge")
+	for _, w := range r.u.Windows() {
+		assert.LessOrEqual(t, w.Max.Y, screenH, "no card hangs over the edge")
+	}
+	gone := 0
+	for ; gone < n-1 && !lastShown(); gone++ {
+		r.d.Hide(ids[gone])
+	}
+	assert.True(t, lastShown(), "it shows when the cards above it go")
+	assert.Less(t, gone, n-1, "it shows while other cards are still up")
 }
 
 func TestOpenNeedsADisplay(t *testing.T) {
