@@ -23,6 +23,15 @@
 		</alert>
 	</check>
 
+	<!-- <progress> makes the alert work that runs: a tray shows it with a bar. The value is a percent (40%) or a ratio (3/10). -->
+	<check name="backup" every="10s">
+		<run>cat "$HOME/.cache/backup/status.json" 2>/dev/null || echo '{}'</run>
+		<alert name="running" severity="badge" when="running">
+			<title>Backup</title>
+			<progress><value name="done"/>/<value name="total"/></progress>
+		</alert>
+	</check>
+
 	<!-- A stream reads one event per line. Each key resolves ttl after its last line. -->
 	<stream name="journal" decode="ndjson">
 		<run>journalctl -f -o json -p err -n 0</run>
