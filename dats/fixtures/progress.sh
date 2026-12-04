@@ -17,15 +17,7 @@ echo "linking shown: $("$B" list --json | grep -c '"body": "linking"')"
 "$B" progress --key build --done
 "$B" list
 
-<<<<<<< HEAD
 # A tick writes no history row. The rows are the start, its pop, the new body and the end.
-=======
-<<<<<<< HEAD
-# A tick writes no history row. The rows are the start, its pop, the new body and the end.
-=======
-# A tick writes no history row. The rows are the start, the new body and the end.
->>>>>>> origin/master
->>>>>>> 9bf7c742b5ebd21a833a2bae40201aa2f1d77011
 echo "history rows: $("$B" history build | grep -c 'emit/event/build')"
 
 st=0

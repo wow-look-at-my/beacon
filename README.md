@@ -36,10 +36,6 @@ beacon progress --key build --value 12/40
 beacon progress --key build --done
 ```
 
-<<<<<<< HEAD
-=======
-<<<<<<< HEAD
->>>>>>> 9bf7c742b5ebd21a833a2bae40201aa2f1d77011
 The item shows as a card with a bar. It also sits in the tray menu, apart from the alerts, and the icon shows the percent. It stays until `--done`. With no `--value`, it shows work whose end is not known. Give `--ttl` on each call, and a script that dies does not leave the item behind.
 
 ## Cards
@@ -52,12 +48,6 @@ On Linux, beacon draws each alert itself, as a card in the top right corner. It 
 - Cards need an X display: Xorg, or XWayland in a Wayland session. `BEACON_SCALE` sets the size when the desktop's DPI is not right.
 
 `beacon tray --notifier system` uses the desktop's notifications in place of cards. macOS always does.
-<<<<<<< HEAD
-=======
-=======
-The item sits in the tray menu with a bar, apart from the alerts, and the icon shows the percent. It stays until `--done`. With no `--value`, it shows work whose end is not known. Give `--ttl` on each call, and a script that dies does not leave the item behind.
->>>>>>> origin/master
->>>>>>> 9bf7c742b5ebd21a833a2bae40201aa2f1d77011
 
 ## Laptop + desktop
 
@@ -98,8 +88,6 @@ Run `beacon --help` for the list and `beacon <command> --help` for each one.
 | --- | --- |
 | fyne.io/systray | Apache-2.0 |
 | github.com/godbus/dbus/v5 | BSD-2-Clause |
-| github.com/jezek/xgb | BSD-3-Clause |
-| golang.org/x/image | BSD-3-Clause |
 | modernc.org/sqlite | BSD-3-Clause |
 | github.com/spf13/cobra | Apache-2.0 |
 | github.com/wow-look-at-my/api-dsl (pulls in Sprig) | MIT |
