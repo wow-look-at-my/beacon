@@ -20,9 +20,9 @@ var templates embed.FS
 
 // Options says what to install.
 type Options struct {
-	OS         string
-	Home       string
-	Exe        string
+	OS   string
+	Home string
+	Exe  string
 	// Path is the PATH of the shell that installs.
 	Path       string
 	DaemonArgs []string

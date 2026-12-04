@@ -1,3 +1,5 @@
+// tray.go holds replaceWait.
+
 package main
 
 import (
