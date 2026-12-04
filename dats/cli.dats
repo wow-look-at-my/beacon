@@ -127,7 +127,15 @@ tests:
 			- "linking shown: 1"
 			- "emit/event/build resolved"
 			- "no alerts"
+<<<<<<< HEAD
 			- "history rows: 4"
+=======
+<<<<<<< HEAD
+			- "history rows: 4"
+=======
+			- "history rows: 3"
+>>>>>>> origin/master
+>>>>>>> 9bf7c742b5ebd21a833a2bae40201aa2f1d77011
 			- "no title status: 1"
 			- "a new alert needs a title"
 

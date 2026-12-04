@@ -14,6 +14,10 @@ import (
 // barCells is the width of the text bar in a menu line.
 const barCells = 10
 
+<<<<<<< HEAD
+=======
+<<<<<<< HEAD
+>>>>>>> 9bf7c742b5ebd21a833a2bae40201aa2f1d77011
 // stays reports whether the notification of a firing alert stays up until the
 // alert ends. This is a page, and a question or work that the daemon popped.
 func stays(a alert.Alert) bool {
@@ -23,6 +27,11 @@ func stays(a alert.Alert) bool {
 	return a.Severity == alert.Banner && !a.NotifiedAt.IsZero() && (a.Progress != nil || len(a.Choices) > 0)
 }
 
+<<<<<<< HEAD
+=======
+=======
+>>>>>>> origin/master
+>>>>>>> 9bf7c742b5ebd21a833a2bae40201aa2f1d77011
 // bar draws the progress as text, for a menu that shows only a title.
 func bar(p alert.Progress) string {
 	pct, ok := p.Percent()

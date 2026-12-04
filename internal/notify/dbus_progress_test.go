@@ -11,7 +11,15 @@ import (
 func TestDBusSendsProgressAsTheValueHint(t *testing.T) {
 	privateBus(t)
 	srv := startServer(t, "actions")
+<<<<<<< HEAD
 	n, err := New(KindSystem)
+=======
+<<<<<<< HEAD
+	n, err := New(KindSystem)
+=======
+	n, err := New()
+>>>>>>> origin/master
+>>>>>>> 9bf7c742b5ebd21a833a2bae40201aa2f1d77011
 	require.NoError(t, err)
 	defer n.Close()
 

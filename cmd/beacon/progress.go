@@ -25,9 +25,20 @@ var progressFlags struct {
 var progressCmd = &cobra.Command{
 	Use:   "progress [title...]",
 	Short: "Show work that runs, with a bar, until it is done",
+<<<<<<< HEAD
 	Long: `Show an item for work that runs. A tray shows it as a card with a bar, and
 lists it apart from the alerts. It stays until --done. With --severity badge
 it has no card and sits in the tray menu only.
+=======
+<<<<<<< HEAD
+	Long: `Show an item for work that runs. A tray shows it as a card with a bar, and
+lists it apart from the alerts. It stays until --done. With --severity badge
+it has no card and sits in the tray menu only.
+=======
+	Long: `Show an item for work that runs. A tray lists it apart from the alerts,
+with a bar, and it stays until --done.
+>>>>>>> origin/master
+>>>>>>> 9bf7c742b5ebd21a833a2bae40201aa2f1d77011
 
 The first call needs a title. A later call with the same --key and no title
 moves the bar and keeps the rest.
@@ -87,7 +98,15 @@ func init() {
 	fl.BoolVar(&progressFlags.done, "done", false, "the work is over: remove the item")
 	fl.StringVar(&progressFlags.source, "source", "emit", "source name, the first part of the alert ID")
 	fl.StringVar(&progressFlags.rule, "rule", "event", "rule name, the middle part of the alert ID")
+<<<<<<< HEAD
 	fl.StringVarP(&progressFlags.severity, "severity", "s", "banner", "log, badge, banner or page; badge shows no card")
+=======
+<<<<<<< HEAD
+	fl.StringVarP(&progressFlags.severity, "severity", "s", "banner", "log, badge, banner or page; badge shows no card")
+=======
+	fl.StringVarP(&progressFlags.severity, "severity", "s", "badge", "log, badge, banner or page; badge shows no pop-up")
+>>>>>>> origin/master
+>>>>>>> 9bf7c742b5ebd21a833a2bae40201aa2f1d77011
 	fl.StringVarP(&progressFlags.body, "body", "b", "", "a line under the title, such as the current step")
 	fl.StringVarP(&progressFlags.url, "url", "u", "", "link that Open goes to")
 	fl.DurationVar(&progressFlags.ttl, "ttl", 0, "remove the item when no call comes for this long (default never)")
