@@ -177,8 +177,7 @@ func Layout(c Content, f *Fonts) *Card {
 	k.Hits = append(k.Hits, Hit{Rect: image.Rect(right-cs, f.px(pad), right, f.px(pad)+cs), Action: ActionClose})
 
 	y := f.px(pad)
-	// The bar is the bottom edge of the card. Its text goes to the right end of
-	// the first body line, or of the title row when there is no body.
+	// The bar is the bottom edge of the card.
 	note := 0
 	if c.Bar != nil && c.Bar.Text != "" {
 		note = width(f.body, c.Bar.Text) + f.px(gap)
