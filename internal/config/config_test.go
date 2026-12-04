@@ -17,7 +17,8 @@ import (
 func TestExampleParses(t *testing.T) {
 	c, err := Parse(Example)
 	require.NoError(t, err)
-	require.Len(t, c.Checks, 2)
+	require.Len(t, c.Checks, 3)
+	assert.Equal(t, `{{ .done }}/{{ .total }}`, c.Checks[2].Rules[0].Progress)
 	require.Len(t, c.Streams, 1)
 	require.Len(t, c.Quiet, 1)
 

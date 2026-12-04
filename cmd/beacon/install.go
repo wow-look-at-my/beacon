@@ -36,7 +36,7 @@ One machine runs the daemon; every machine runs a tray:
 		if err != nil {
 			return err
 		}
-		if exe, err = filepath.EvalSymlinks(exe); err != nil {
+		if exe, err = install.StableExe(exe, os.Args[0]); err != nil {
 			return err
 		}
 		home, err := os.UserHomeDir()
@@ -59,7 +59,7 @@ One machine runs the daemon; every machine runs a tray:
 			trayArgs = append(trayArgs, "--token-file", abs)
 		}
 		plan, err := install.Make(install.Options{
-			OS: runtime.GOOS, Home: home, Exe: exe,
+			OS: runtime.GOOS, Home: home, Exe: exe, Path: os.Getenv("PATH"),
 			DaemonArgs: daemonArgs, TrayArgs: trayArgs,
 			NoDaemon: f.noDaemon, NoTray: f.noTray,
 		})

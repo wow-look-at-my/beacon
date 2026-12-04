@@ -4,6 +4,7 @@ After=default.target
 
 [Service]
 ExecStart={{ .DaemonCmd }}
+Environment={{ .Env }}
 Restart=always
 RestartSec=2
 

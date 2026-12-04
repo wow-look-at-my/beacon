@@ -74,6 +74,28 @@ tests:
 			- "daemon"
 			- ":7777"
 			- "tray"
+			- "PATH"
+
+	- desc: install under Homebrew records the link, not the Cellar path, and puts its directory first on the PATH
+	  cmd: 'bash {inputs.brew.sh} "${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon"'
+	  inputs:
+		copy:
+			brew.sh: fixtures/brew.sh
+	  exit: 0
+	  outputs:
+		stdout:
+			- "PREFIX/bin/beacon"
+			- "PREFIX/bin:PREFIX/tools:/usr/bin:/bin"
+			- "Cellar paths through the link: 0"
+			- "Cellar paths through the Cellar: 0"
+			- "link paths through the Cellar: some"
+
+	- desc: tray --replace is a flag
+	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" tray --help'
+	  exit: 0
+	  outputs:
+		stdout:
+			- "--replace"
 
 	- desc: daemon, emit, remote ack over TCP, resolve
 	  cmd: 'bash {inputs.e2e.sh} "${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon"'

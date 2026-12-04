@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/template"
 )
@@ -19,9 +20,11 @@ var templates embed.FS
 
 // Options says what to install.
 type Options struct {
-	OS         string
-	Home       string
-	Exe        string
+	OS   string
+	Home string
+	Exe  string
+	// Path is the PATH of the shell that installs.
+	Path       string
 	DaemonArgs []string
 	TrayArgs   []string
 	NoDaemon   bool
@@ -73,6 +76,20 @@ func quote(args []string) string {
 	return strings.Join(out, " ")
 }
 
+// servicePath is the PATH a service gets: the directory of the binary, then
+// the PATH of the installing shell, then the defaults. A check command then
+// finds beacon and the tools beside it by name.
+func servicePath(o Options, defaults ...string) string {
+	dirs := append([]string{filepath.Dir(o.Exe)}, filepath.SplitList(o.Path)...)
+	var out []string
+	for _, d := range append(dirs, defaults...) {
+		if filepath.IsAbs(d) && !slices.Contains(out, d) {
+			out = append(out, d)
+		}
+	}
+	return strings.Join(out, string(filepath.ListSeparator))
+}
+
 // Make builds the plan for o without touching the disk.
 func Make(o Options) (Plan, error) {
 	if o.NoDaemon && o.NoTray {
@@ -92,7 +109,10 @@ func Make(o Options) (Plan, error) {
 
 func linux(o Options, daemon, tray []string) (Plan, error) {
 	var p Plan
-	data := map[string]string{"DaemonCmd": quote(daemon), "TrayCmd": quote(tray)}
+	path := servicePath(o, "/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin")
+	// systemd reads % as a specifier.
+	env := strings.ReplaceAll(quote([]string{"PATH=" + path}), "%", "%%")
+	data := map[string]string{"DaemonCmd": quote(daemon), "TrayCmd": quote(tray), "Env": env}
 	add := func(tmpl, path string) error {
 		b, err := render(tmpl, data)
 		if err != nil {
@@ -117,7 +137,8 @@ func linux(o Options, daemon, tray []string) (Plan, error) {
 		if err := add("beacon.desktop", filepath.Join(o.Home, ".local", "share", "applications", "beacon.desktop")); err != nil {
 			return p, err
 		}
-		p.Spawn = append(p.Spawn, tray)
+		// A tray that runs holds the lock. --replace stops it first.
+		p.Spawn = append(p.Spawn, append(slices.Clone(tray), "--replace"))
 	}
 	return p, nil
 }
@@ -126,16 +147,17 @@ func darwin(o Options, daemon, tray []string) (Plan, error) {
 	var p Plan
 	agents := filepath.Join(o.Home, "Library", "LaunchAgents")
 	logs := filepath.Join(o.Home, "Library", "Logs")
+	path := servicePath(o, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin")
 	add := func(label string, args []string) error {
-		b, err := render("agent.plist", map[string]any{"Label": label, "Args": args, "Log": filepath.Join(logs, label+".log")})
+		b, err := render("agent.plist", map[string]any{"Label": label, "Args": args, "Path": path, "Log": filepath.Join(logs, label+".log")})
 		if err != nil {
 			return err
 		}
-		path := filepath.Join(agents, label+".plist")
-		p.Files = append(p.Files, File{Path: path, Body: b})
+		file := filepath.Join(agents, label+".plist")
+		p.Files = append(p.Files, File{Path: file, Body: b})
 		p.Commands = append(p.Commands,
-			[]string{"launchctl", "bootout", "gui/" + fmt.Sprint(os.Getuid()), path},
-			[]string{"launchctl", "bootstrap", "gui/" + fmt.Sprint(os.Getuid()), path})
+			[]string{"launchctl", "bootout", "gui/" + fmt.Sprint(os.Getuid()), file},
+			[]string{"launchctl", "bootstrap", "gui/" + fmt.Sprint(os.Getuid()), file})
 		return nil
 	}
 	if !o.NoDaemon {

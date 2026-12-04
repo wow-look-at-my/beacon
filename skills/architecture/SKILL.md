@@ -101,6 +101,12 @@ macOS gives a notification identity only to an app bundle, and beacon is a bare 
 
 The kernel cannot exec an APE directly, so `install` writes `/bin/sh <path> ...` into the systemd unit, the autostart entry and the LaunchAgents.
 
+## Install
+
+- **The path.** `install.StableExe` picks the path that goes into each entry. For a binary in a Homebrew Cellar that is the link that leads to it: the invoked path, `<prefix>/bin`, or `<prefix>/opt/<formula>`. A Cellar path names one version and goes away on an upgrade.
+- **The PATH.** The unit and the LaunchAgents set PATH: the directory of that path, then the PATH of the installing shell, then the system defaults. A check command inherits it from the daemon.
+- **The restart.** On Linux, `install` restarts the unit and spawns `beacon tray --replace`. `tray.Take` finds the tray that holds the lock in `/proc/locks`, sends it SIGTERM and waits for the lock. On macOS, `launchctl` restarts both agents.
+
 CI runs the same suite on `ubuntu-latest` and `macos-latest`. A test for one host skips on the other.
 
 ## Tests

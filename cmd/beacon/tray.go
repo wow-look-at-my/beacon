@@ -1,3 +1,5 @@
+// tray.go holds replaceWait.
+
 package main
 
 import (
@@ -6,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/wow-look-at-my/beacon/internal/alert"
@@ -33,7 +36,11 @@ each choice. "system" is the notifications of the desktop. "auto" is own
 on Linux when an X display answers, and system elsewhere.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
-		release, err := tray.Lock(paths.TrayLock())
+		lock := tray.Lock
+		if trayReplace {
+			lock = func(path string) (func(), error) { return tray.Take(path, replaceWait) }
+		}
+		release, err := lock(paths.TrayLock())
 		if err != nil {
 			return err
 		}
@@ -68,9 +75,16 @@ on Linux when an X display answers, and system elsewhere.`,
 	},
 }
 
-var trayNotifier string
+var (
+	trayNotifier string
+	trayReplace  bool
+)
+
+// replaceWait is how long --replace waits for the running tray to stop.
+const replaceWait = 10 * time.Second
 
 func init() {
+	trayCmd.Flags().BoolVar(&trayReplace, "replace", false, "stop a tray that already runs and take its place")
 	trayCmd.Flags().StringVar(&trayNotifier, "notifier", "", "how an alert shows: auto, own or system (env BEACON_NOTIFIER; default auto)")
 	rootCmd.AddCommand(trayCmd)
 }

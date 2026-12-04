@@ -293,7 +293,7 @@ func (r *Runner) StreamLine(st *config.Stream, line string) error {
 		if _, err := r.eng.Emit(alert.EmitSpec{
 			Source: st.Name, Rule: rule.Name, Key: inst.Key,
 			Severity: rule.Severity, Title: inst.Title, Body: inst.Body, URL: inst.URL,
-			TTL: rule.TTL, Repeat: rule.Repeat,
+			TTL: rule.TTL, Repeat: rule.Repeat, Progress: inst.Progress,
 		}, now); err != nil {
 			return err
 		}
