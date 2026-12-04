@@ -20,6 +20,8 @@ beacon ack backup
 
 On macOS the monitor file lives at `~/Library/Application Support/beacon/monitor.xml` (see `beacon config path`).
 
+Run `beacon install` again after an upgrade. It restarts the daemon and the tray on the new binary. Under Homebrew it records the link in the prefix, so the entries stay valid across `brew upgrade`. The daemon gets the PATH of the shell that ran `install`, so a check finds `beacon` and your other tools by name.
+
 ## Ask a question
 
 ```bash

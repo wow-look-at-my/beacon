@@ -59,6 +59,23 @@ A whole JSON number that fits an int64 decodes as int64, so a large ID renders e
 
 `key` and `when` can also be child elements (`<key>`, `<when>`) through api-dsl `LiftTemplates`. `<title>` is required. `<body>` and `<open>` (a URL) are optional. An empty rendered title falls back to the key. The template dot is the item.
 
+## Progress
+
+`<progress>` in a rule makes its alerts work that runs: a tray lists the alert apart from the others, with a bar.
+
+```xml
+<alert name="running" severity="badge" when="running">
+	<title>Backup</title>
+	<progress><value name="done"/>/<value name="total"/></progress>
+</alert>
+```
+
+The element renders to a percent (`40%`) or a ratio (`3/10`), in whole numbers. An empty value is work with no known end. A value that does not parse fails the run. Each run of a check and each line of a stream moves the bar. The alert resolves like any other, and the bar goes with it. A rule with no `<progress>` leaves the progress of its alerts alone, so `beacon progress --source <source> --rule <rule> --key <key>` can still move it.
+
+## Commands
+
+A command gets the PATH that `beacon install` writes into the service: the directory of the beacon binary, then the PATH of the shell. That shell ran `install`. A check finds `beacon` and the tools installed beside it by name. Run `beacon install` again after the PATH changes.
+
 ## Failures
 
 A failed run changes no alert. After `failures` failures in a row, the source raises `<source>/health/health` at `badge`. The next good run resolves it. A stream that exits counts as a failure, then restarts after 5s, forever.
