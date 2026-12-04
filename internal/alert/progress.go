@@ -1,0 +1,115 @@
+// progress.go holds Progress.
+
+package alert
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Progress says how far a piece of work is. A zero Total means the end is
+// not known.
+type Progress struct {
+	Done  int64 `json:"done"`
+	Total int64 `json:"total,omitempty"`
+}
+
+// NoteProgress is the note of an update that moved the progress and changed nothing else.
+const NoteProgress = "progress"
+
+// ErrBadProgress is returned for a progress value the engine rejects.
+var ErrBadProgress = errors.New("bad progress")
+
+func (p Progress) check() error {
+	if p.Done < 0 || p.Total < 0 || (p.Total > 0 && p.Done > p.Total) {
+		return fmt.Errorf("%w: %d of %d", ErrBadProgress, p.Done, p.Total)
+	}
+	return nil
+}
+
+// Percent returns the whole percent that is done. It reports false when the
+// end is not known.
+func (p Progress) Percent() (int, bool) {
+	if p.Total <= 0 {
+		return 0, false
+	}
+	return int(p.Done * 100 / p.Total), true
+}
+
+func (p Progress) String() string {
+	pct, ok := p.Percent()
+	switch {
+	case !ok:
+		return "in progress"
+	case p.Total == 100:
+		return strconv.Itoa(pct) + "%"
+	}
+	return fmt.Sprintf("%d/%d (%d%%)", p.Done, p.Total, pct)
+}
+
+// ParseProgress reads "40%" or "3/10". An empty string is work with no known
+// end.
+func ParseProgress(s string) (Progress, error) {
+	s = strings.TrimSpace(s)
+	var p Progress
+	var err error
+	done, total, isRatio := strings.Cut(s, "/")
+	switch {
+	case s == "":
+		return p, nil
+	case isRatio:
+		if p.Done, err = strconv.ParseInt(strings.TrimSpace(done), 10, 64); err == nil {
+			p.Total, err = strconv.ParseInt(strings.TrimSpace(total), 10, 64)
+		}
+		if err == nil && p.Total == 0 {
+			err = errors.New("the total is zero")
+		}
+	default:
+		p.Total = 100
+		p.Done, err = strconv.ParseInt(strings.TrimSuffix(s, "%"), 10, 64)
+	}
+	if err == nil {
+		err = p.check()
+	}
+	if err != nil {
+		return Progress{}, fmt.Errorf("%w: %q (want a percent such as 40%%, or a ratio such as 3/10)", ErrBadProgress, s)
+	}
+	return p, nil
+}
+
+// setProgress copies p to the alert and reports whether the progress moved.
+func setProgress(a *Alert, p *Progress) bool {
+	if (a.Progress == nil) == (p == nil) && (p == nil || *a.Progress == *p) {
+		return false
+	}
+	a.Progress = nil
+	if p != nil {
+		v := *p
+		a.Progress = &v
+	}
+	return true
+}
+
+// advance applies a push that has no title: it moves the progress of a live
+// alert and keeps the rest. The caller holds the engine lock.
+func (e *Engine) advance(id string, s EmitSpec, now time.Time) (Alert, error) {
+	a, err := e.live(id)
+	if err != nil {
+		return Alert{}, fmt.Errorf("emit: a new alert needs a title: %w", err)
+	}
+	if s.TTL > 0 {
+		a.ExpiresAt = now.Add(s.TTL)
+	}
+	note := NoteProgress
+	if s.Body != "" && s.Body != a.Body {
+		a.Body = s.Body
+		note = "changed"
+	}
+	if setProgress(a, s.Progress) || note != NoteProgress {
+		e.send(EvUpdate, a, now, note)
+	}
+	return *a, nil
+}

@@ -87,6 +87,9 @@ type Alert struct {
 	Choices []string `json:"choices,omitempty"`
 	Answer  string   `json:"answer,omitempty"`
 
+	// Progress marks the alert as work that runs. A tray lists it apart from the alerts, with a bar, until it resolves.
+	Progress *Progress `json:"progress,omitempty"`
+
 	Since         time.Time `json:"since"`
 	FiredAt       time.Time `json:"fired_at,omitzero"`
 	NotifiedAt    time.Time `json:"notified_at,omitzero"`

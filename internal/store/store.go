@@ -60,7 +60,8 @@ func (s *Store) Alerts() ([]alert.Alert, error) {
 }
 
 // Apply records one engine event: the alert row follows the event, and the
-// event goes into history.
+// event goes into history. A progress tick changes the row only. A script
+// sends many of them.
 func (s *Store) Apply(ev alert.Event) error {
 	data, err := json.Marshal(ev.Alert)
 	if err != nil {
@@ -78,6 +79,9 @@ func (s *Store) Apply(ev alert.Event) error {
 	}
 	if err != nil {
 		return err
+	}
+	if ev.Kind == alert.EvUpdate && ev.Note == alert.NoteProgress {
+		return tx.Commit()
 	}
 	if _, err := tx.Exec(`INSERT INTO history(time, kind, alert_id, note, data) VALUES(?, ?, ?, ?, ?)`,
 		ev.Time.UnixMilli(), string(ev.Kind), ev.Alert.ID, ev.Note, string(data)); err != nil {

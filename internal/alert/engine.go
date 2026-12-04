@@ -51,6 +51,7 @@ type EmitSpec struct {
 	Repeat   time.Duration `json:"repeat,omitempty"`
 	Resolve  bool          `json:"resolve,omitempty"`
 	Choices  []string      `json:"choices,omitempty"`
+	Progress *Progress     `json:"progress,omitempty"`
 }
 
 // ErrNotFound is returned when no alert matches an ID or a query.
@@ -260,6 +261,14 @@ func (e *Engine) Emit(s EmitSpec, now time.Time) (Alert, error) {
 		e.resolve(a, now, "resolved by emit")
 		return *a, nil
 	}
+	if s.Progress != nil {
+		if err := s.Progress.check(); err != nil {
+			return Alert{}, err
+		}
+		if s.Title == "" {
+			return e.advance(id, s, now)
+		}
+	}
 	if s.Title == "" {
 		return Alert{}, errors.New("emit: title is required")
 	}
@@ -275,6 +284,7 @@ func (e *Engine) Emit(s EmitSpec, now time.Time) (Alert, error) {
 		a.Choices = slices.Clone(s.Choices)
 		changed = true
 	}
+	moved := setProgress(a, s.Progress)
 	a.ExpiresAt = time.Time{}
 	if s.TTL > 0 {
 		a.ExpiresAt = now.Add(s.TTL)
@@ -286,8 +296,11 @@ func (e *Engine) Emit(s EmitSpec, now time.Time) (Alert, error) {
 	if a.State == Firing && s.Severity > oldSev {
 		a.NotifiedAt = time.Time{}
 	}
-	if changed {
+	switch {
+	case changed:
 		e.send(EvUpdate, a, now, "changed")
+	case moved:
+		e.send(EvUpdate, a, now, NoteProgress)
 	}
 	e.notifyIfDue(a, now)
 	return *a, nil
