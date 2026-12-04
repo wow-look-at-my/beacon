@@ -54,7 +54,21 @@ type fakeNotifier struct {
 	mu        sync.Mutex
 	shown     []string
 	retracted []string
+	updated   []alert.Alert
 	actions   chan notify.Action
+}
+
+func (n *fakeNotifier) Update(a alert.Alert) error {
+	n.mu.Lock()
+	n.updated = append(n.updated, a)
+	n.mu.Unlock()
+	return nil
+}
+
+func (n *fakeNotifier) updates() []alert.Alert {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]alert.Alert(nil), n.updated...)
 }
 
 func (n *fakeNotifier) Show(a alert.Alert) error {

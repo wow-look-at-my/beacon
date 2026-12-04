@@ -24,7 +24,13 @@ daemon (--server http://host:7777 --token-file ...) and they share one
 state: an ack on the laptop retracts the notification on the desktop.
 
 Linux needs a StatusNotifierItem host. On GNOME that is the AppIndicator
-extension. On macOS the icon is a native menu bar item.`,
+extension. On macOS the icon is a native menu bar item.
+
+--notifier picks how an alert shows. "own" is cards that beacon draws
+itself, in the top right corner of an X display: each card is one window
+of exactly its own size, with a bar for work that runs and a button for
+each choice. "system" is the notifications of the desktop. "auto" is own
+on Linux when an X display answers, and system elsewhere.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		release, err := tray.Lock(paths.TrayLock())
@@ -36,7 +42,11 @@ extension. On macOS the icon is a native menu bar item.`,
 		if err != nil {
 			return err
 		}
-		n, err := notify.New()
+		kind := trayNotifier
+		if kind == "" {
+			kind = os.Getenv("BEACON_NOTIFIER")
+		}
+		n, err := notify.New(kind)
 		if err != nil {
 			return err
 		}
@@ -58,4 +68,9 @@ extension. On macOS the icon is a native menu bar item.`,
 	},
 }
 
-func init() { rootCmd.AddCommand(trayCmd) }
+var trayNotifier string
+
+func init() {
+	trayCmd.Flags().StringVar(&trayNotifier, "notifier", "", "how an alert shows: auto, own or system (env BEACON_NOTIFIER; default auto)")
+	rootCmd.AddCommand(trayCmd)
+}

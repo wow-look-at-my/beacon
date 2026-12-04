@@ -127,7 +127,7 @@ tests:
 			- "linking shown: 1"
 			- "emit/event/build resolved"
 			- "no alerts"
-			- "history rows: 3"
+			- "history rows: 4"
 			- "no title status: 1"
 			- "a new alert needs a title"
 

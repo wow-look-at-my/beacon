@@ -90,7 +90,7 @@ func startServer(t *testing.T, caps ...string) *fakeServer {
 func TestDBusShowRetractActions(t *testing.T) {
 	privateBus(t)
 	srv := startServer(t, "actions", "body-markup")
-	n, err := New()
+	n, err := New(KindSystem)
 	require.NoError(t, err)
 	defer n.Close()
 	assert.Equal(t, "freedesktop notifications over D-Bus", n.Describe())
@@ -147,7 +147,7 @@ func TestDBusShowRetractActions(t *testing.T) {
 func TestDBusServerWithoutActions(t *testing.T) {
 	privateBus(t)
 	startServer(t)
-	n, err := New()
+	n, err := New(KindSystem)
 	require.NoError(t, err)
 	defer n.Close()
 	assert.Contains(t, n.Describe(), "no buttons")
@@ -156,9 +156,9 @@ func TestDBusServerWithoutActions(t *testing.T) {
 
 func TestDBusNoServer(t *testing.T) {
 	privateBus(t)
-	_, err := New()
+	_, err := New(KindSystem)
 	require.ErrorContains(t, err, "no notification server")
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/bus")
-	_, err = New()
+	_, err = New(KindSystem)
 	require.ErrorContains(t, err, "session bus")
 }

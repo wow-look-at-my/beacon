@@ -1,0 +1,261 @@
+// xserver.go holds xserver.
+
+package popup
+
+import (
+	"errors"
+	"fmt"
+	"image"
+	"log/slog"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/jezek/xgb"
+	"github.com/jezek/xgb/randr"
+	"github.com/jezek/xgb/xproto"
+)
+
+// xserver is the backend on an X server. A card is one override-redirect
+// window: no window manager adds a frame, a shadow margin or focus.
+type xserver struct {
+	conn   *xgb.Conn
+	screen *xproto.ScreenInfo
+	gc     xproto.Gcontext
+	lsb    bool
+	chunk  int
+}
+
+// Open connects to the X server that DISPLAY names.
+func Open() (*Display, error) {
+	if os.Getenv("DISPLAY") == "" {
+		return nil, errors.New("DISPLAY is not set, so there is no X server to draw on")
+	}
+	conn, err := xgb.NewConn()
+	if err != nil {
+		return nil, fmt.Errorf("connect to the X server: %w", err)
+	}
+	x, err := newXServer(conn)
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	fonts, err := NewFonts(scaleFrom(os.Getenv("BEACON_SCALE"), string(x.rootProp(xproto.AtomResourceManager))))
+	if err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("load the card fonts: %w", err)
+	}
+	d := newDisplay(x, fonts, x.workArea())
+	go x.loop(d)
+	return d, nil
+}
+
+func newXServer(conn *xgb.Conn) (*xserver, error) {
+	setup := xproto.Setup(conn)
+	screen := setup.DefaultScreen(conn)
+	bpp := 0
+	for _, pf := range setup.PixmapFormats {
+		if pf.Depth == screen.RootDepth {
+			bpp = int(pf.BitsPerPixel)
+		}
+	}
+	if screen.RootDepth != 24 || bpp != 32 {
+		return nil, fmt.Errorf("the X screen has depth %d at %d bits per pixel; the cards need depth 24 at 32", screen.RootDepth, bpp)
+	}
+	x := &xserver{
+		conn: conn, screen: screen,
+		lsb:   setup.ImageByteOrder == xproto.ImageOrderLSBFirst,
+		chunk: int(setup.MaximumRequestLength)*4 - 64,
+	}
+	var err error
+	if x.gc, err = xproto.NewGcontextId(conn); err != nil {
+		return nil, err
+	}
+	if err := xproto.CreateGCChecked(conn, x.gc, xproto.Drawable(screen.Root), 0, nil).Check(); err != nil {
+		return nil, fmt.Errorf("create the graphics context: %w", err)
+	}
+	return x, nil
+}
+
+// scaleFrom reads the scale a person set, else the Xft.dpi line of the X
+// resources that the desktop publishes.
+func scaleFrom(env, resources string) float64 {
+	if v, err := strconv.ParseFloat(env, 64); err == nil && v >= 0.5 && v <= 8 {
+		return v
+	}
+	for _, line := range strings.Split(resources, "\n") {
+		name, value, ok := strings.Cut(line, ":")
+		if !ok || strings.TrimSpace(name) != "Xft.dpi" {
+			continue
+		}
+		if dpi, err := strconv.ParseFloat(strings.TrimSpace(value), 64); err == nil && dpi >= 48 {
+			return float64(int(dpi/96*4+0.5)) / 4
+		}
+	}
+	return 1
+}
+
+// freeArea is the part of the monitor that panels leave free. workarea is the
+// value of _NET_WORKAREA, or nil.
+func freeArea(monitor image.Rectangle, workarea []byte) image.Rectangle {
+	if len(workarea) < 16 {
+		return monitor
+	}
+	u := func(i int) int { return int(xgb.Get32(workarea[i*4:])) }
+	if free := image.Rect(u(0), u(1), u(0)+u(2), u(1)+u(3)).Intersect(monitor); !free.Empty() {
+		return free
+	}
+	return monitor
+}
+
+func (x *xserver) atom(name string) xproto.Atom {
+	r, err := xproto.InternAtom(x.conn, false, uint16(len(name)), name).Reply()
+	if err != nil {
+		return xproto.AtomNone
+	}
+	return r.Atom
+}
+
+func (x *xserver) rootProp(prop xproto.Atom) []byte {
+	if prop == xproto.AtomNone {
+		return nil
+	}
+	r, err := xproto.GetProperty(x.conn, false, x.screen.Root, prop, xproto.GetPropertyTypeAny, 0, 1<<16).Reply()
+	if err != nil {
+		return nil
+	}
+	return r.Value
+}
+
+func (x *xserver) workArea() image.Rectangle {
+	monitor := image.Rect(0, 0, int(x.screen.WidthInPixels), int(x.screen.HeightInPixels))
+	if mon, ok := x.primary(); ok {
+		monitor = mon
+	}
+	return freeArea(monitor, x.rootProp(x.atom("_NET_WORKAREA")))
+}
+
+func (x *xserver) primary() (image.Rectangle, bool) {
+	if randr.Init(x.conn) != nil {
+		return image.Rectangle{}, false
+	}
+	p, err := randr.GetOutputPrimary(x.conn, x.screen.Root).Reply()
+	if err != nil || p.Output == 0 {
+		return image.Rectangle{}, false
+	}
+	out, err := randr.GetOutputInfo(x.conn, p.Output, 0).Reply()
+	if err != nil || out.Crtc == 0 {
+		return image.Rectangle{}, false
+	}
+	c, err := randr.GetCrtcInfo(x.conn, out.Crtc, 0).Reply()
+	if err != nil || c.Width == 0 {
+		return image.Rectangle{}, false
+	}
+	return image.Rect(int(c.X), int(c.Y), int(c.X)+int(c.Width), int(c.Y)+int(c.Height)), true
+}
+
+func (x *xserver) create(size image.Point, name string) (winID, error) {
+	win, err := xproto.NewWindowId(x.conn)
+	if err != nil {
+		return 0, err
+	}
+	mask := uint32(xproto.CwBackPixel | xproto.CwOverrideRedirect | xproto.CwEventMask)
+	values := []uint32{
+		0x1f2024,
+		1,
+		xproto.EventMaskExposure | xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease |
+			xproto.EventMaskPointerMotion | xproto.EventMaskEnterWindow | xproto.EventMaskLeaveWindow,
+	}
+	err = xproto.CreateWindowChecked(x.conn, x.screen.RootDepth, win, x.screen.Root,
+		0, 0, uint16(size.X), uint16(size.Y), 0,
+		xproto.WindowClassInputOutput, x.screen.RootVisual, mask, values).Check()
+	if err != nil {
+		return 0, err
+	}
+	if kind, note := x.atom("_NET_WM_WINDOW_TYPE"), x.atom("_NET_WM_WINDOW_TYPE_NOTIFICATION"); kind != xproto.AtomNone && note != xproto.AtomNone {
+		data := make([]byte, 4)
+		xgb.Put32(data, uint32(note))
+		xproto.ChangeProperty(x.conn, xproto.PropModeReplace, win, kind, xproto.AtomAtom, 32, 1, data)
+	}
+	xproto.ChangeProperty(x.conn, xproto.PropModeReplace, win, xproto.AtomWmName, xproto.AtomString, 8, uint32(len(name)), []byte(name))
+	return winID(win), nil
+}
+
+func (x *xserver) place(w winID, r image.Rectangle) {
+	xproto.ConfigureWindow(x.conn, xproto.Window(w),
+		xproto.ConfigWindowX|xproto.ConfigWindowY|xproto.ConfigWindowWidth|xproto.ConfigWindowHeight|xproto.ConfigWindowStackMode,
+		[]uint32{uint32(r.Min.X), uint32(r.Min.Y), uint32(r.Dx()), uint32(r.Dy()), xproto.StackModeAbove})
+}
+
+func (x *xserver) setShown(w winID, shown bool) {
+	if shown {
+		xproto.MapWindow(x.conn, xproto.Window(w))
+		return
+	}
+	xproto.UnmapWindow(x.conn, xproto.Window(w))
+}
+
+func (x *xserver) destroy(w winID) { xproto.DestroyWindow(x.conn, xproto.Window(w)) }
+
+// paint sends the image in strips that fit one request.
+func (x *xserver) paint(w winID, img *image.RGBA) {
+	width, height := img.Rect.Dx(), img.Rect.Dy()
+	rows := max(x.chunk/(width*4), 1)
+	var buf []byte
+	for top := 0; top < height; top += rows {
+		n := min(rows, height-top)
+		buf = pixels(img, top, n, x.lsb, buf)
+		xproto.PutImage(x.conn, xproto.ImageFormatZPixmap, xproto.Drawable(w), x.gc,
+			uint16(width), uint16(n), 0, int16(top), 0, x.screen.RootDepth, buf)
+	}
+}
+
+func (x *xserver) settle() error {
+	if _, err := xproto.GetInputFocus(x.conn).Reply(); err != nil {
+		return fmt.Errorf("the X server did not answer: %w", err)
+	}
+	return nil
+}
+
+func (x *xserver) close() { x.conn.Close() }
+
+// loop passes the events of the X server to the display until the
+// connection ends.
+func (x *xserver) loop(d *Display) {
+	defer close(d.clicks)
+	for {
+		ev, err := x.conn.WaitForEvent()
+		if ev == nil && err == nil {
+			slog.Error("the X server connection ended; the cards are gone")
+			return
+		}
+		if err != nil {
+			slog.Error("X server error", "err", err)
+			continue
+		}
+		if in, ok := translate(ev); ok {
+			d.handle(in)
+		}
+	}
+}
+
+// translate turns an X event into an input. It reports false for an event
+// the cards do not use.
+func translate(ev xgb.Event) (input, bool) {
+	at := func(x, y int16) image.Point { return image.Pt(int(x), int(y)) }
+	switch e := ev.(type) {
+	case xproto.ExposeEvent:
+		return input{win: winID(e.Window), kind: inExpose}, e.Count == 0
+	case xproto.MotionNotifyEvent:
+		return input{win: winID(e.Event), kind: inMove, at: at(e.EventX, e.EventY)}, true
+	case xproto.EnterNotifyEvent:
+		return input{win: winID(e.Event), kind: inMove, at: at(e.EventX, e.EventY)}, true
+	case xproto.LeaveNotifyEvent:
+		return input{win: winID(e.Event), kind: inLeave}, true
+	case xproto.ButtonPressEvent:
+		return input{win: winID(e.Event), kind: inPress, at: at(e.EventX, e.EventY)}, e.Detail == 1
+	case xproto.ButtonReleaseEvent:
+		return input{win: winID(e.Event), kind: inRelease, at: at(e.EventX, e.EventY)}, e.Detail == 1
+	}
+	return input{}, false
+}

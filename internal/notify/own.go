@@ -1,0 +1,103 @@
+// own.go holds BannerTime.
+
+package notify
+
+import (
+	"image/color"
+	"time"
+
+	"github.com/wow-look-at-my/beacon/internal/alert"
+	"github.com/wow-look-at-my/beacon/internal/popup"
+)
+
+// BannerTime is how long the card of a banner stays up. A page, a question and work that runs stay until they end.
+const BannerTime = 10 * time.Second
+
+var ownAccent = map[alert.Severity]color.RGBA{
+	alert.Page:   {0xd9, 0x2d, 0x20, 0xff},
+	alert.Banner: {0xe8, 0x8a, 0x10, 0xff},
+	alert.Badge:  {0x2f, 0x7d, 0xe1, 0xff},
+	alert.Log:    {0x7a, 0x7a, 0x7a, 0xff},
+}
+
+// ownNotifier shows alerts as cards that beacon draws itself.
+type ownNotifier struct {
+	d       *popup.Display
+	actions chan Action
+}
+
+func newOwn() (Notifier, error) {
+	d, err := popup.Open()
+	if err != nil {
+		return nil, err
+	}
+	n := &ownNotifier{d: d, actions: make(chan Action, 32)}
+	go n.listen()
+	return n, nil
+}
+
+func (n *ownNotifier) Describe() string { return "cards that beacon draws on the X display" }
+
+func (n *ownNotifier) Actions() <-chan Action { return n.actions }
+
+func (n *ownNotifier) listen() {
+	for c := range n.d.Clicks() {
+		switch c.Action {
+		case popup.ActionClose:
+			n.d.Hide(c.ID)
+		case "":
+			n.actions <- Action{AlertID: c.ID, Name: ActionDefault}
+		default:
+			n.actions <- Action{AlertID: c.ID, Name: c.Action}
+		}
+	}
+}
+
+// cardFor turns an alert into the content of its card.
+func cardFor(a alert.Alert) popup.Content {
+	c := popup.Content{Accent: ownAccent[a.Severity], Title: a.Title, Body: a.Body}
+	if p := a.Progress; p != nil {
+		pct, known := p.Percent()
+		c.Bar = &popup.Bar{Fraction: float64(pct) / 100, Known: known}
+		if known {
+			c.Bar.Text = p.String()
+		}
+	}
+	if a.URL != "" {
+		c.Buttons = append(c.Buttons, popup.Button{Label: "Open link", Action: ActionOpen})
+	}
+	for _, choice := range a.Choices {
+		c.Buttons = append(c.Buttons, popup.Button{Label: choice, Action: ChoicePrefix + choice})
+	}
+	if len(a.Choices) == 0 && a.Progress == nil {
+		c.Buttons = append(c.Buttons, popup.Button{Label: "Ack", Action: ActionAck})
+	}
+	return c
+}
+
+func cardTime(a alert.Alert) time.Duration {
+	if a.Severity >= alert.Page || len(a.Choices) > 0 || a.Progress != nil {
+		return 0
+	}
+	return BannerTime
+}
+
+func (n *ownNotifier) Show(a alert.Alert) error {
+	return n.d.Show(a.ID, cardFor(a), cardTime(a))
+}
+
+// Update redraws the card of an alert that changed. An alert with no card
+// stays without one.
+func (n *ownNotifier) Update(a alert.Alert) error {
+	if !n.d.Has(a.ID) {
+		return nil
+	}
+	return n.Show(a)
+}
+
+func (n *ownNotifier) Retract(alertID string) error {
+	n.d.Hide(alertID)
+	return nil
+}
+
+func (n *ownNotifier) Close() error { return n.d.Close() }

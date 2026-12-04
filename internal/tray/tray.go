@@ -175,9 +175,9 @@ func (t *Tray) handle(name string, data []byte) {
 	t.render()
 }
 
-// snapshot replaces the state after a (re)connect. A page that is still
-// firing and unseen pops again, because this process may have missed it.
-// A notification for an alert that is no longer firing goes away.
+// snapshot replaces the state after a (re)connect. An alert that stays up and
+// is still firing and unseen pops again, because this process may have missed
+// it. A notification for an alert that is no longer firing goes away.
 func (t *Tray) snapshot(st server.State) {
 	now := t.now()
 	t.mu.Lock()
@@ -191,7 +191,7 @@ func (t *Tray) snapshot(st server.State) {
 	var pop []alert.Alert
 	var retract []string
 	for _, a := range st.Alerts {
-		if a.State == alert.Firing && a.Severity == alert.Page && !a.Silenced(now) && now.After(st.PausedUntil) && !t.shown[a.ID] {
+		if a.State == alert.Firing && stays(a) && !a.Silenced(now) && now.After(st.PausedUntil) && !t.shown[a.ID] {
 			pop = append(pop, a)
 		}
 	}
@@ -225,6 +225,23 @@ func (t *Tray) event(ev alert.Event) {
 	case ev.Kind == alert.EvResolve, ev.Kind == alert.EvRemove,
 		a.State == alert.Acked, a.Silenced(now):
 		t.retract(a.ID)
+	default:
+		t.redraw(a)
+	}
+}
+
+// redraw sends a change of an alert that is on screen to a notifier that
+// draws in place. That is how a progress bar moves.
+func (t *Tray) redraw(a alert.Alert) {
+	u, ok := t.n.(notify.Updater)
+	t.mu.Lock()
+	shown := t.shown[a.ID]
+	t.mu.Unlock()
+	if !ok || !shown {
+		return
+	}
+	if err := u.Update(a); err != nil {
+		slog.Error("notification update failed", "alert", a.ID, "err", err)
 	}
 }
 
