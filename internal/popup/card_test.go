@@ -61,7 +61,7 @@ func TestLongTextIsCutAndButtonsWrap(t *testing.T) {
 	assert.Contains(t, k.title, "…")
 	require.Len(t, k.body, bodyLines)
 	assert.Contains(t, k.body[bodyLines-1], "…")
-	inner := cardWidth - stripe - 2*pad
+	inner := cardWidth - 2*pad
 	for _, line := range k.body {
 		assert.LessOrEqual(t, width(f.body, line), inner)
 	}
@@ -90,7 +90,6 @@ func TestDrawPaintsTheBarAndTheHover(t *testing.T) {
 	}
 	assert.Equal(t, accent, at(0.1), "the done part has the accent color")
 	assert.Equal(t, colTrack, at(0.6), "the rest is track")
-	assert.Equal(t, accent, img.RGBAAt(1, k.Size.Y/2), "the stripe has the accent color")
 
 	corner := k.Hits[1].Rect.Min.Add(image.Pt(2, 2))
 	assert.Equal(t, colButton, img.RGBAAt(corner.X, corner.Y))

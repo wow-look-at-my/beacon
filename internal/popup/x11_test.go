@@ -92,7 +92,8 @@ func TestCardIsAnExactWindowInTheTopRightCorner(t *testing.T) {
 	assert.True(t, attr.OverrideRedirect, "no window manager adds a frame or a margin")
 	assert.Equal(t, byte(xproto.MapStateViewable), attr.MapState)
 
-	assert.Equal(t, [3]byte{accent.R, accent.G, accent.B}, r.pixel("q", image.Pt(1, card.Size.Y/2)), "the stripe is on the screen")
+	assert.Equal(t, [3]byte{colBorder.R, colBorder.G, colBorder.B}, r.pixel("q", image.Pt(0, card.Size.Y/2)), "the border is on the screen")
+	assert.Equal(t, [3]byte{colBack.R, colBack.G, colBack.B}, r.pixel("q", image.Pt(3, card.Size.Y-3)), "the card is painted to its last rows")
 }
 
 func TestClicksLandWithPixelAccuracy(t *testing.T) {

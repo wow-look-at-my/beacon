@@ -45,9 +45,8 @@ const ActionClose = "close"
 const (
 	cardWidth  = 340
 	pad        = 8
-	stripe     = 4
 	gap        = 6
-	barHeight  = 6
+	barHeight  = 3
 	btnHeight  = 20
 	btnPad     = 8
 	closeSize  = 14
@@ -164,40 +163,40 @@ type Card struct {
 	body          []string
 	titleY, bodyY int
 	bar           image.Rectangle
-	barTextX      int
+	barText       image.Point
 }
 
 // Layout places the parts of c. The cross is the first hit.
 func Layout(c Content, f *Fonts) *Card {
 	k := &Card{c: c, f: f}
 	w := f.px(cardWidth)
-	left := f.px(stripe + pad)
+	left := f.px(pad)
 	right := w - f.px(pad)
 	inner := right - left
 	cs := f.px(closeSize)
 	k.Hits = append(k.Hits, Hit{Rect: image.Rect(right-cs, f.px(pad), right, f.px(pad)+cs), Action: ActionClose})
 
 	y := f.px(pad)
-	k.title = fit(f.title, c.Title, inner-cs-f.px(gap))
+	// The bar is the bottom edge of the card. Its text goes to the right end of
+	// the first body line, or of the title row when there is no body.
+	note := 0
+	if c.Bar != nil && c.Bar.Text != "" {
+		note = width(f.body, c.Bar.Text) + f.px(gap)
+	}
+	titleRoom := inner - cs - f.px(gap)
+	if c.Body == "" {
+		titleRoom -= note
+		k.barText = image.Pt(right-cs-note, y+(max(lineHeight(f.title), cs)-lineHeight(f.body))/2)
+	}
+	k.title = fit(f.title, c.Title, titleRoom)
 	k.titleY = y
 	y += max(lineHeight(f.title), cs)
 	if c.Body != "" {
-		k.body = wrap(f.body, c.Body, inner, bodyLines)
+		k.body = wrap(f.body, c.Body, inner-note, bodyLines)
 		y += f.px(gap) / 2
 		k.bodyY = y
+		k.barText = image.Pt(right-note+f.px(gap), y)
 		y += len(k.body) * lineHeight(f.body)
-	}
-	if c.Bar != nil {
-		y += f.px(gap)
-		row := max(lineHeight(f.body), f.px(barHeight))
-		barRight := right
-		if c.Bar.Text != "" {
-			k.barTextX = right - width(f.body, c.Bar.Text)
-			barRight = k.barTextX - f.px(gap)
-		}
-		top := y + (row-f.px(barHeight))/2
-		k.bar = image.Rect(left, top, barRight, top+f.px(barHeight))
-		y += row
 	}
 	if len(c.Buttons) > 0 {
 		y += f.px(gap)
@@ -215,6 +214,10 @@ func Layout(c Content, f *Fonts) *Card {
 		y += f.px(btnHeight)
 	}
 	k.Size = image.Pt(w, y+f.px(pad))
+	if c.Bar != nil {
+		k.Size.Y += f.px(barHeight) - f.px(borderSize)
+		k.bar = image.Rect(0, k.Size.Y-f.px(barHeight), w, k.Size.Y)
+	}
 	return k
 }
 
@@ -244,8 +247,7 @@ func (k *Card) Draw(hover int) *image.RGBA {
 	fill(img, img.Bounds(), colBorder)
 	b := f.px(borderSize)
 	fill(img, img.Bounds().Inset(b), colBack)
-	fill(img, image.Rect(0, 0, f.px(stripe), k.Size.Y), k.c.Accent)
-	left := f.px(stripe + pad)
+	left := f.px(pad)
 
 	text(img, f.title, left, k.titleY, k.title, colTitle)
 	for i, line := range k.body {
@@ -287,8 +289,7 @@ func (k *Card) drawBar(img *image.RGBA) {
 		}
 	}
 	if bar.Text != "" {
-		row := max(lineHeight(k.f.body), k.bar.Dy())
-		text(img, k.f.body, k.barTextX, k.bar.Min.Y-(row-k.bar.Dy())/2, bar.Text, colBody)
+		text(img, k.f.body, k.barText.X, k.barText.Y, bar.Text, colBody)
 	}
 }
 
