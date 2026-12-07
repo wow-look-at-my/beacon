@@ -75,7 +75,6 @@ func (f *fixture) local(t *testing.T) *client.Client {
 	return c
 }
 
-
 func TestEndToEnd(t *testing.T) {
 	f := start(t, "")
 	ctx := context.Background()
