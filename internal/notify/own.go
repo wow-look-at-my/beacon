@@ -4,6 +4,7 @@ package notify
 
 import (
 	"image/color"
+	"strings"
 	"time"
 
 	"github.com/wow-look-at-my/beacon/internal/alert"
@@ -53,18 +54,37 @@ func (n *ownNotifier) listen() {
 	}
 }
 
-// cardFor turns an alert into the content of its card.
+// bodySep is what a sender puts between the parts of a body.
+const bodySep = " · "
+
+// timeLeft splits a body into the parts that say how much time is left and
+// the other parts. Such a part ends in " left", as in "22m left".
+func timeLeft(body string) (left []string, rest string) {
+	var keep []string
+	for _, part := range strings.Split(body, bodySep) {
+		if strings.HasSuffix(part, " left") {
+			left = append(left, part)
+		} else {
+			keep = append(keep, part)
+		}
+	}
+	return left, strings.Join(keep, bodySep)
+}
+
+// cardFor turns an alert into the content of its card. A click on the card
+// opens the link, so the card has no button for it.
 func cardFor(a alert.Alert) popup.Content {
 	c := popup.Content{Accent: ownAccent[a.Severity], Title: a.Title, Body: a.Body}
 	if p := a.Progress; p != nil {
 		pct, known := p.Percent()
 		c.Bar = &popup.Bar{Fraction: float64(pct) / 100, Known: known}
+		// The title row of work that runs shows the time left, then how far it is.
+		var note []string
+		note, c.Body = timeLeft(a.Body)
 		if known {
-			c.Bar.Text = p.String()
+			note = append(note, p.String())
 		}
-	}
-	if a.URL != "" {
-		c.Buttons = append(c.Buttons, popup.Button{Label: "Open link", Action: ActionOpen})
+		c.Note = strings.Join(note, bodySep)
 	}
 	for _, choice := range a.Choices {
 		c.Buttons = append(c.Buttons, popup.Button{Label: choice, Action: ChoicePrefix + choice})

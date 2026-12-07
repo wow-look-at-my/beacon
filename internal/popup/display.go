@@ -19,8 +19,11 @@ const (
 // noPress marks a window with no button held on it.
 const noPress = -2
 
-// HoverHold is how long a card stays past its time while the pointer is on it.
+// HoverHold is how long a card stays past its time while it is open.
 const HoverHold = 2 * time.Second
+
+// pollEvery is how often the display reads the pointer while cards are up.
+const pollEvery = 40 * time.Millisecond
 
 // Click is one click on a card. An empty Action is a click on the card itself.
 type Click struct {
@@ -41,6 +44,12 @@ type backend interface {
 	setShown(w winID, shown bool)
 	destroy(w winID)
 	paint(w winID, img *image.RGBA)
+	// setInput says whether a window takes the pointer. With it off, a click goes to the window under the card.
+	setInput(w winID, on bool)
+	// pointer is where the pointer is on the screen, and whether Ctrl is down.
+	pointer() (image.Point, bool, error)
+	// seeThrough reports whether the screen shows through a faint pixel.
+	seeThrough() bool
 	// settle returns when the window system did every request so far.
 	settle() error
 	close()
@@ -62,16 +71,19 @@ type input struct {
 	at   image.Point
 }
 
+// window is one card on the screen. A card is closed until the pointer is on
+// it with Ctrl down. card is the layout that shows now: rest or full.
 type window struct {
-	id      string
-	win     winID
-	card    *Card
-	hover   int
-	pressed int
-	inside  bool
-	size    image.Point
-	mapped  bool
-	timer   *time.Timer
+	id         string
+	win        winID
+	rest, full *Card
+	card       *Card
+	open       bool
+	hover      int
+	pressed    int
+	rect       image.Rectangle
+	mapped     bool
+	timer      *time.Timer
 }
 
 // Display is the stack of cards on one screen.
@@ -85,11 +97,14 @@ type Display struct {
 	cards map[string]*window
 	byWin map[winID]*window
 	order []string
+	// active is the id of the open card, or empty.
+	active string
+	see    bool
 }
 
 func newDisplay(b backend, fonts *Fonts, area image.Rectangle) *Display {
 	return &Display{
-		b: b, fonts: fonts, area: area,
+		b: b, fonts: fonts, area: area, see: b.seeThrough(),
 		clicks: make(chan Click, 32),
 		cards:  map[string]*window{},
 		byWin:  map[winID]*window{},
@@ -111,21 +126,26 @@ func (d *Display) Close() error {
 // Show puts up the card for id, or replaces the one it has. A ttl over zero
 // takes the card down after that long.
 func (d *Display) Show(id string, c Content, ttl time.Duration) error {
-	card := Layout(c, d.fonts)
+	rest, full := Layout(c, d.fonts, false), Layout(c, d.fonts, true)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	w, ok := d.cards[id]
 	if !ok {
-		win, err := d.b.create(card.Size, "beacon: "+id)
+		win, err := d.b.create(rest.Size, "beacon: "+id)
 		if err != nil {
 			return fmt.Errorf("create the card window: %w", err)
 		}
+		d.b.setInput(win, false)
 		w = &window{id: id, win: win, hover: -1, pressed: noPress}
 		d.cards[id] = w
 		d.byWin[win] = w
 		d.order = append(d.order, id)
 	}
-	w.card = card
+	w.rest, w.full = rest, full
+	w.card = rest
+	if w.open {
+		w.card = full
+	}
 	if w.timer != nil {
 		w.timer.Stop()
 		w.timer = nil
@@ -162,6 +182,9 @@ func (d *Display) hide(id string) {
 		w.timer.Stop()
 	}
 	d.b.destroy(w.win)
+	if d.active == id {
+		d.active = ""
+	}
 	delete(d.cards, id)
 	delete(d.byWin, w.win)
 	for i, o := range d.order {
@@ -184,21 +207,23 @@ func (d *Display) expire(id string) {
 	if !ok {
 		return
 	}
-	if w.inside {
+	if w.open {
 		w.timer = time.AfterFunc(HoverHold, func() { d.expire(id) })
 		return
 	}
 	d.hide(id)
 }
 
-// arrange stacks the cards down from the top right corner. A card with no
-// room left stays unmapped until one above it goes.
+// arrange stacks the closed cards down from the top right corner. A card with
+// no room left stays unmapped until one above it goes. The open card keeps
+// its place, grows down over the cards under it, and is placed last, on top.
 func (d *Display) arrange() {
 	f := d.fonts
 	y := d.area.Min.Y + f.px(edgeMargin)
+	var top *window
 	for _, id := range d.order {
 		w := d.cards[id]
-		size := w.card.Size
+		size := w.rest.Size
 		x := d.area.Max.X - f.px(edgeMargin) - size.X
 		if y+size.Y > d.area.Max.Y {
 			if w.mapped {
@@ -207,20 +232,85 @@ func (d *Display) arrange() {
 			}
 			continue
 		}
-		d.b.place(w.win, image.Rectangle{Min: image.Pt(x, y), Max: image.Pt(x, y).Add(size)})
-		w.size = size
+		w.rect = image.Rectangle{Min: image.Pt(x, y), Max: image.Pt(x, y).Add(size)}
+		if w.open {
+			// An open card that reaches past the bottom moves up to fit.
+			at := image.Pt(x, max(min(y, d.area.Max.Y-w.full.Size.Y), d.area.Min.Y))
+			w.rect = image.Rectangle{Min: at, Max: at.Add(w.full.Size)}
+			top = w
+		} else {
+			d.b.place(w.win, w.rect)
+		}
 		if !w.mapped {
 			d.b.setShown(w.win, true)
 			w.mapped = true
 		}
 		y += size.Y + f.px(stackGap)
 	}
+	if top != nil {
+		d.b.place(top.win, top.rect)
+	}
 }
 
 func (d *Display) paint(w *window) {
 	if w.mapped {
-		d.b.paint(w.win, w.card.Draw(w.hover))
+		d.b.paint(w.win, w.card.Draw(w.hover, d.see))
 	}
+}
+
+// poll reads the pointer and opens or closes a card to match. The caller
+// runs it on a ticker: a closed card takes no input, so no event says that
+// the pointer is on it.
+func (d *Display) poll() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.cards) == 0 {
+		return nil
+	}
+	p, ctrl, err := d.b.pointer()
+	if err != nil {
+		return err
+	}
+	if see := d.b.seeThrough(); see != d.see {
+		d.see = see
+		for _, w := range d.cards {
+			d.paint(w)
+		}
+	}
+	d.track(p, ctrl)
+	return d.b.settle()
+}
+
+// track opens the card under the pointer while Ctrl is down, and closes the
+// open card when the pointer leaves it or Ctrl goes up.
+func (d *Display) track(p image.Point, ctrl bool) {
+	over := ""
+	if cur := d.cards[d.active]; ctrl && cur != nil && cur.mapped && p.In(cur.rect) {
+		over = d.active
+	} else if ctrl {
+		for _, id := range d.order {
+			if w := d.cards[id]; w.mapped && p.In(w.rect) {
+				over = id
+				break
+			}
+		}
+	}
+	if over == d.active {
+		return
+	}
+	if w := d.cards[d.active]; w != nil {
+		w.open, w.card, w.hover, w.pressed = false, w.rest, -1, noPress
+		d.b.setInput(w.win, false)
+		defer d.paint(w)
+	}
+	d.active = over
+	if w := d.cards[over]; w != nil {
+		w.open, w.card = true, w.full
+		w.hover = w.card.HitAt(p.Sub(w.rect.Min))
+		d.b.setInput(w.win, true)
+		defer d.paint(w)
+	}
+	d.arrange()
 }
 
 // handle applies one input from the backend.
@@ -231,21 +321,27 @@ func (d *Display) handle(in input) {
 	if w == nil {
 		return
 	}
-	switch in.kind {
-	case inExpose:
+	if in.kind == inExpose {
 		d.paint(w)
+		return
+	}
+	// A closed card takes no click, whatever the window system sends.
+	if !w.open {
+		return
+	}
+	switch in.kind {
 	case inMove:
-		d.point(w, in.at, true)
+		d.point(w, in.at)
 	case inLeave:
 		w.pressed = noPress
-		d.point(w, image.Pt(-1, -1), false)
+		d.point(w, image.Pt(-1, -1))
 	case inPress:
 		w.pressed = w.card.HitAt(in.at)
 	case inRelease:
 		pressed := w.pressed
 		w.pressed = noPress
 		hit := w.card.HitAt(in.at)
-		if pressed == noPress || hit != pressed || !in.at.In(image.Rectangle{Max: w.size}) {
+		if pressed == noPress || hit != pressed || !in.at.In(image.Rectangle{Max: w.rect.Size()}) {
 			return
 		}
 		click := Click{ID: w.id}
@@ -261,8 +357,7 @@ func (d *Display) handle(in input) {
 }
 
 // point records what the pointer is on and repaints when that changed.
-func (d *Display) point(w *window, p image.Point, inside bool) {
-	w.inside = inside
+func (d *Display) point(w *window, p image.Point) {
 	hover := w.card.HitAt(p)
 	if hover == w.hover {
 		return
@@ -280,9 +375,9 @@ func pixels(img *image.RGBA, top, rows int, lsb bool, buf []byte) []byte {
 		src := img.Pix[y*img.Stride : y*img.Stride+width*4]
 		for x := 0; x < width*4; x += 4 {
 			if lsb {
-				buf = append(buf, src[x+2], src[x+1], src[x], 0)
+				buf = append(buf, src[x+2], src[x+1], src[x], src[x+3])
 			} else {
-				buf = append(buf, 0, src[x], src[x+1], src[x+2])
+				buf = append(buf, src[x+3], src[x], src[x+1], src[x+2])
 			}
 		}
 	}

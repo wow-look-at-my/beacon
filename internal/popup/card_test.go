@@ -22,16 +22,16 @@ func fonts(t *testing.T, scale float64) *Fonts {
 
 func TestLayoutGrowsWithItsParts(t *testing.T) {
 	f := fonts(t, 1)
-	plain := Layout(Content{Accent: accent, Title: "disk full"}, f)
+	plain := Layout(Content{Accent: accent, Title: "disk full"}, f, true)
 	assert.Equal(t, cardWidth, plain.Size.X)
 	require.Len(t, plain.Hits, 1, "a bare card has only the cross")
 	assert.Equal(t, ActionClose, plain.Hits[0].Action)
 
-	body := Layout(Content{Accent: accent, Title: "disk full", Body: "sda1 is at 99%"}, f)
+	body := Layout(Content{Accent: accent, Title: "disk full", Body: "sda1 is at 99%"}, f, true)
 	assert.Greater(t, body.Size.Y, plain.Size.Y)
-	bar := Layout(Content{Accent: accent, Title: "disk full", Body: "sda1 is at 99%", Bar: &Bar{Fraction: 0.5, Known: true, Text: "50%"}}, f)
-	assert.Greater(t, bar.Size.Y, body.Size.Y)
-	full := Layout(Content{Accent: accent, Title: "allow it?", Buttons: []Button{{"Allow", "choice:Allow"}, {"Deny", "choice:Deny"}}}, f)
+	bar := Layout(Content{Accent: accent, Title: "disk full", Body: "sda1 is at 99%", Note: "50%", Bar: &Bar{Fraction: 0.5, Known: true}}, f, true)
+	assert.Equal(t, body.Size.Y, bar.Size.Y, "the progress is the back of the card: it adds no row")
+	full := Layout(Content{Accent: accent, Title: "allow it?", Buttons: []Button{{"Allow", "choice:Allow"}, {"Deny", "choice:Deny"}}}, f, true)
 	assert.Greater(t, full.Size.Y, plain.Size.Y)
 	require.Len(t, full.Hits, 3)
 
@@ -47,9 +47,32 @@ func TestLayoutGrowsWithItsParts(t *testing.T) {
 	assert.Equal(t, -1, full.HitAt(image.Pt(2, 2)))
 }
 
+func TestAClosedCardIsTheTitleRowAlone(t *testing.T) {
+	f := fonts(t, 1)
+	c := Content{Accent: accent, Title: "unreal-engine-sdk #102", Note: "22m left · 0%", Body: "building", Bar: &Bar{Known: true}, Buttons: []Button{{"Stop", "stop"}}}
+	closed, open := Layout(c, f, false), Layout(c, f, true)
+	bare := Layout(Content{Accent: accent, Title: "x"}, f, false)
+	assert.Equal(t, bare.Size, closed.Size, "the body and the buttons add nothing to a closed card")
+	assert.Empty(t, closed.Hits, "a closed card has no cross and no button")
+	assert.Empty(t, closed.body)
+	assert.Greater(t, open.Size.Y, closed.Size.Y)
+	require.Len(t, open.Hits, 2)
+
+	right := cardWidth - pad
+	assert.Equal(t, right, closed.notePos.X+width(f.body, closed.note), "the note of a closed card ends at the right padding")
+	assert.LessOrEqual(t, open.notePos.X+width(f.body, open.note), open.Hits[0].Rect.Min.X-gap, "the note of an open card stays left of the cross")
+	assert.Equal(t, closed.titleY, open.titleY, "the title does not move when the card opens")
+
+	long := Layout(Content{Accent: accent, Title: strings.Repeat("a long title ", 9), Note: strings.Repeat("a long note ", 9)}, f, false)
+	assert.Contains(t, long.title, "…")
+	assert.Contains(t, long.note, "…")
+	assert.LessOrEqual(t, pad+width(f.title, long.title), long.notePos.X-gap, "the title is cut to keep clear of the note")
+	assert.LessOrEqual(t, long.notePos.X+width(f.body, long.note), right)
+}
+
 func TestLayoutScales(t *testing.T) {
 	c := Content{Accent: accent, Title: "allow it?", Body: "rm -rf build", Buttons: []Button{{"Allow", "a"}}}
-	one, two := Layout(c, fonts(t, 1)), Layout(c, fonts(t, 2))
+	one, two := Layout(c, fonts(t, 1), true), Layout(c, fonts(t, 2), true)
 	assert.Equal(t, 2*one.Size.X, two.Size.X)
 	assert.InDelta(t, 2*one.Size.Y, two.Size.Y, 4)
 }
@@ -57,7 +80,7 @@ func TestLayoutScales(t *testing.T) {
 func TestLongTextIsCutAndButtonsWrap(t *testing.T) {
 	f := fonts(t, 1)
 	long := strings.Repeat("word after ", 80)
-	k := Layout(Content{Accent: accent, Title: long, Body: long}, f)
+	k := Layout(Content{Accent: accent, Title: long, Body: long}, f, true)
 	assert.Contains(t, k.title, "…")
 	require.Len(t, k.body, bodyLines)
 	assert.Contains(t, k.body[bodyLines-1], "…")
@@ -70,7 +93,7 @@ func TestLongTextIsCutAndButtonsWrap(t *testing.T) {
 	for _, l := range []string{"production-eu-west", "production-us-east", "staging-eu-west", "staging-us-east"} {
 		many = append(many, Button{Label: l, Action: l})
 	}
-	w := Layout(Content{Accent: accent, Title: "where?", Buttons: many}, f)
+	w := Layout(Content{Accent: accent, Title: "where?", Buttons: many}, f, true)
 	rows := set.New[int]()
 	for _, h := range w.Hits[1:] {
 		rows.Add(h.Rect.Min.Y)
@@ -79,28 +102,12 @@ func TestLongTextIsCutAndButtonsWrap(t *testing.T) {
 	assert.Greater(t, rows.Len(), 1, "buttons that do not fit go to a new row")
 }
 
-func TestDrawPaintsTheBarAndTheHover(t *testing.T) {
+func TestDrawPaintsTheHover(t *testing.T) {
 	f := fonts(t, 1)
-	k := Layout(Content{Accent: accent, Title: "Building", Bar: &Bar{Fraction: 0.25, Known: true}, Buttons: []Button{{"Stop", "stop"}}}, f)
-	img := k.Draw(-1)
+	k := Layout(Content{Accent: accent, Title: "Building", Buttons: []Button{{"Stop", "stop"}}}, f, true)
+	img := k.Draw(-1, true)
 	assert.Equal(t, image.Rectangle{Max: k.Size}, img.Bounds())
-	mid := (k.bar.Min.Y + k.bar.Max.Y) / 2
-	at := func(frac float64) color.RGBA {
-		return img.RGBAAt(k.bar.Min.X+int(float64(k.bar.Dx())*frac), mid)
-	}
-	assert.Equal(t, accent, at(0.1), "the done part has the accent color")
-	assert.Equal(t, colTrack, at(0.6), "the rest is track")
-
 	corner := k.Hits[1].Rect.Min.Add(image.Pt(2, 2))
 	assert.Equal(t, colButton, img.RGBAAt(corner.X, corner.Y))
-	assert.Equal(t, colHover, k.Draw(1).RGBAAt(corner.X, corner.Y), "the button under the pointer is lit")
-
-	open := Layout(Content{Accent: accent, Title: "Working", Bar: &Bar{}}, f)
-	oimg := open.Draw(-1)
-	omid := (open.bar.Min.Y + open.bar.Max.Y) / 2
-	seen := set.New[color.RGBA]()
-	for x := open.bar.Min.X; x < open.bar.Max.X; x++ {
-		seen.Add(oimg.RGBAAt(x, omid))
-	}
-	assert.True(t, seen.Contains(accent) && seen.Contains(colTrack), "work with no known end shows blocks along the track")
+	assert.Equal(t, colHover, k.Draw(1, true).RGBAAt(corner.X, corner.Y), "the button under the pointer is lit")
 }

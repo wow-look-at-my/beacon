@@ -1,0 +1,59 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-07T21:30:00Z"
+ },
+ "title": "beacon card: collapse, ghost and click-through",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 520,
+   "h": 240,
+   "title": "Today"
+  },
+  "Resting.dc.html": {
+   "x": 600,
+   "y": 0,
+   "w": 520,
+   "h": 240,
+   "title": "Proposed: resting"
+  },
+  "Ctrl.dc.html": {
+   "x": 1200,
+   "y": 0,
+   "w": 520,
+   "h": 240,
+   "title": "Proposed: Ctrl + pointer"
+  },
+  "Try.dc.html": {
+   "x": 1800,
+   "y": 0,
+   "w": 520,
+   "h": 340,
+   "title": "Try it",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Resting.dc.html",
+  "Ctrl.dc.html",
+  "Try.dc.html"
+ ],
+ "notes": {
+  "t": {
+   "x": 0,
+   "y": -260,
+   "text": "beacon card: collapsed, see-through, Ctrl to use",
+   "kind": "title1",
+   "maxW": 2320
+  }
+ },
+ "designSystems": []
+}

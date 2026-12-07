@@ -45,7 +45,9 @@ The item shows as a card with a bar. It also sits in the tray menu, apart from t
 On Linux, beacon draws each alert itself, as a card in the top right corner. It does not use the desktop's notifications.
 
 - A card is one plain window of exactly its own size. It has no frame and no shadow margin, so a click beside it reaches the window under it.
-- A card shows a bar for work that runs and a button for each choice. A bar moves in place.
+- A card rests closed: one line with the title, the time left and the percent. Its back is half see-through and a click goes through it. A compositor must run for the see-through back.
+- Hold Ctrl and point at a card to open it. An open card is solid and shows its body, its buttons and the cross. A click on it opens the link of the alert.
+- The back of a card fills from the left as work runs. It moves in place.
 - A banner card goes away by itself. A page, a question and work that runs stay until they end. The cross hides a card on this machine only.
 - Cards need an X display: Xorg, or XWayland in a Wayland session. `BEACON_SCALE` sets the size when the desktop's DPI is not right.
 
