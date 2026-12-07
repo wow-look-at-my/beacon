@@ -197,7 +197,7 @@ func (d *Daemon) reexec(path string, servers []*http.Server, tcp net.Listener) e
 		slog.Error("closing the state database", "err", err)
 	}
 	argv := append([]string{"/bin/sh", path}, d.opts.Args...)
-	return fmt.Errorf("exec %s: %w", path, syscall.Exec("/bin/sh", argv, env))
+	return fmt.Errorf("exec %s: %w", path, d.execve("/bin/sh", argv, env))
 }
 
 // inheritable returns a copy of the listener's descriptor that an exec keeps

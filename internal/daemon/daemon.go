@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/wow-look-at-my/beacon/internal/alert"
@@ -59,6 +60,8 @@ type Daemon struct {
 
 	// watch is nil when the daemon does not follow its binary.
 	watch *binaryWatch
+	// execve replaces the process. It is syscall.Exec outside tests.
+	execve func(argv0 string, argv, envv []string) error
 }
 
 // New opens the state and builds the parts. It starts nothing.
@@ -91,7 +94,7 @@ func New(opts Options) (*Daemon, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Daemon{opts: opts, Store: st, Hub: server.NewHub(), watch: watch}
+	d := &Daemon{opts: opts, Store: st, Hub: server.NewHub(), watch: watch, execve: syscall.Exec}
 	d.Eng = alert.New(d.sink, nil)
 	saved, err := st.Alerts()
 	if err != nil {
