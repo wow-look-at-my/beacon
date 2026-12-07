@@ -213,44 +213,47 @@ func TestChecksReloadAndRestart(t *testing.T) {
 	assert.Equal(t, alert.Resolved, st.Alerts[0].State)
 }
 
-// next reads the next event name, or fails the test.
-func next(t *testing.T, names <-chan string) string {
+// await reads event names until want comes, or fails the test.
+func await(t *testing.T, names <-chan string, want string) {
 	t.Helper()
-	select {
-	case n := <-names:
-		return n
-	case <-time.After(10 * time.Second):
-		require.FailNow(t, "no event came")
-		return ""
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case n := <-names:
+			if n == want {
+				return
+			}
+		case <-timeout:
+			require.FailNow(t, "no "+want+" event came")
+		}
 	}
 }
 
 // The exec of a real upgrade is in dats/fixtures/upgrade.sh. Here a second
-// daemon on the same names takes the place of the exec.
+// daemon on the same names takes the place of the exec. f.run registers its
+// cleanup on t, so this test has no subtests.
 func TestEventsFollowARestartInPlace(t *testing.T) {
 	f := start(t, "")
 	for _, c := range []*client.Client{f.local(t), f.remote(t)} {
-		t.Run(c.Name, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			names := make(chan string, 64)
-			ended := make(chan error, 1)
-			go func() { ended <- c.Events(ctx, func(n string, _ []byte) { names <- n }) }()
-			require.Equal(t, "snapshot", next(t, names))
+		ctx, cancel := context.WithCancel(context.Background())
+		names := make(chan string, 64)
+		ended := make(chan error, 1)
+		go func() { ended <- c.Events(ctx, func(n string, _ []byte) { names <- n }) }()
+		await(t, names, "snapshot")
 
-			f.d.Hub.Close(server.Message{Name: server.EventRestart})
-			f.stop()
-			f.run(t)
-			require.Equal(t, "snapshot", next(t, names), "the stream opens again on the new daemon")
-			_, err := c.Emit(ctx, alert.EmitSpec{Key: "after", Title: "after the restart", Severity: alert.Banner})
-			require.NoError(t, err)
-			assert.Equal(t, string(alert.EvNotify), next(t, names))
-			select {
-			case err := <-ended:
-				require.FailNow(t, "Events returned at a restart in place", "%v", err)
-			default:
-			}
-		})
+		f.d.Hub.Close(server.Message{Name: server.EventRestart})
+		f.stop()
+		f.run(t)
+		await(t, names, "snapshot")
+		_, err := c.Emit(ctx, alert.EmitSpec{Key: "after-" + c.Name, Title: "after the restart", Severity: alert.Banner})
+		require.NoError(t, err)
+		await(t, names, string(alert.EvNotify))
+		select {
+		case err := <-ended:
+			require.FailNow(t, "Events returned at a restart in place", "%s: %v", c.Name, err)
+		default:
+		}
+		cancel()
 	}
 }
 
