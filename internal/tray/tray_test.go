@@ -17,6 +17,7 @@ import (
 	"github.com/wow-look-at-my/beacon/internal/client"
 	"github.com/wow-look-at-my/beacon/internal/daemon"
 	"github.com/wow-look-at-my/beacon/internal/notify"
+	"github.com/wow-look-at-my/beacon/internal/server"
 )
 
 type fakeUI struct {
@@ -217,6 +218,30 @@ func TestTrayReconnectRepopsPages(t *testing.T) {
 	r.tray.mu.Unlock()
 	r.stopD = startDaemon(t, r.dir, r.sock)
 	require.Eventually(t, func() bool { s, _ := r.n.counts(); return s == 2 }, 10*time.Second, 20*time.Millisecond, "an unseen page pops again after a reconnect")
+}
+
+// A banner that the daemon pops while the tray is away, as while the daemon
+// restarts in place, pops at the next snapshot. One that popped before the
+// tray's first snapshot does not.
+func TestSnapshotPopsWhatTheTrayMissed(t *testing.T) {
+	n := &fakeNotifier{actions: make(chan notify.Action, 4)}
+	tr := New(nil, n, &fakeUI{}, func() {})
+	t0 := time.Now().Add(-time.Minute)
+	old := alert.Alert{ID: "emit/event/old", State: alert.Firing, Severity: alert.Banner, NotifiedAt: t0}
+	tr.snapshot(server.State{Alerts: []alert.Alert{old}})
+	s, _ := n.counts()
+	assert.Equal(t, 0, s, "a banner from before this tray started does not pop")
+
+	missed := alert.Alert{ID: "emit/event/missed", State: alert.Firing, Severity: alert.Banner, NotifiedAt: t0.Add(time.Second)}
+	quiet := alert.Alert{ID: "emit/event/quiet", State: alert.Firing, Severity: alert.Badge}
+	tr.snapshot(server.State{Alerts: []alert.Alert{old, missed, quiet}})
+	s, _ = n.counts()
+	assert.Equal(t, 1, s, "the banner popped while the tray was away pops now")
+
+	tr.shown = map[string]bool{}
+	tr.snapshot(server.State{Alerts: []alert.Alert{old, missed, quiet}})
+	s, _ = n.counts()
+	assert.Equal(t, 1, s, "a pop the tray already read does not come again")
 }
 
 func TestTrayMenuOverflow(t *testing.T) {

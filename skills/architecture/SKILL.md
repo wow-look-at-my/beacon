@@ -36,7 +36,7 @@ tray menu / CLI ──HTTP (ack, silence, pause, ...)──> server
 - **An answer resolves the alert.** A pushed alert can carry choices. A pick sets `Answer` and resolves, so the `resolve` event carries the answer and each tray retracts. `beacon ask` waits for that event.
 - **Work that runs is an alert with `Progress`.** A push with no title moves the progress of a live alert and keeps the rest. That update has the note `progress`. The store writes no history row for it. A tray lists such an alert apart from the others and does not count it as firing.
 - **A pop that a mute holds back stays due.** `NotifiedAt` stays zero until a pop goes out, and `Tick` sends it when the mute ends.
-- **A tray reconnect re-pops unseen pages.** The snapshot replaces the tray state. A firing, unsilenced page that this process has not shown pops again.
+- **A tray reconnect re-pops unseen pages.** The snapshot replaces the tray state. A firing, unsilenced page that this process has not shown pops again. So does an alert whose `NotifiedAt` is later than any pop the tray read, as a banner sent while the daemon restarts.
 - **No silent degradation.** A lost daemon shows a ring icon with `!`. A missing StatusNotifierItem host is logged and shown as a notification. A failed tray action pops a notification.
 - **Retries are fixed-interval and endless.** The tray reconnects every 2s. A stream restarts every 5s.
 
