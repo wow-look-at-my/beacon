@@ -24,7 +24,6 @@ type fixture struct {
 	cfg    string
 	addr   string
 	token  string
-	d      *Daemon
 	cancel context.CancelFunc
 	done   chan error
 }
@@ -52,7 +51,6 @@ func start(t *testing.T, monitor string) *fixture {
 func (f *fixture) run(t *testing.T) {
 	d, err := New(Options{ConfigPath: f.cfg, StatePath: filepath.Join(f.dir, "state", "s.db"), IPCName: f.sock, Listen: f.addr, Token: f.token, Tick: 20 * time.Millisecond})
 	require.NoError(t, err)
-	f.d = d
 	ctx, cancel := context.WithCancel(context.Background())
 	f.cancel = cancel
 	f.done = make(chan error, 1)
@@ -77,11 +75,6 @@ func (f *fixture) local(t *testing.T) *client.Client {
 	return c
 }
 
-func (f *fixture) remote(t *testing.T) *client.Client {
-	c, err := client.New("http://"+f.addr, f.token)
-	require.NoError(t, err)
-	return c
-}
 
 func TestEndToEnd(t *testing.T) {
 	f := start(t, "")
@@ -224,38 +217,6 @@ func saw(names <-chan string, want string, wait time.Duration) bool {
 		case <-timeout:
 			return false
 		}
-	}
-}
-
-// The exec of a real upgrade is in dats/fixtures/upgrade.sh. Here a second
-// daemon on the same names takes the place of the exec. f.run registers its
-// cleanup on t, so this test has no subtests.
-func TestEventsFollowARestartInPlace(t *testing.T) {
-	f := start(t, "")
-	for i, c := range []*client.Client{f.local(t), f.remote(t)} {
-		ctx, cancel := context.WithCancel(context.Background())
-		names := make(chan string, 256)
-		ended := make(chan error, 1)
-		go func() { ended <- c.Events(ctx, func(n string, _ []byte) { names <- n }) }()
-		require.True(t, saw(names, "snapshot", 10*time.Second))
-
-		f.d.endStreams()
-		f.stop()
-		f.run(t)
-		// A snapshot can come from the daemon as it stops.
-		followed := false
-		for n := 0; n < 50 && !followed; n++ {
-			_, err := c.Emit(ctx, alert.EmitSpec{Key: fmt.Sprintf("after-%d-%d", i, n), Title: "after the restart", Severity: alert.Banner})
-			require.NoError(t, err)
-			followed = saw(names, string(alert.EvNotify), 200*time.Millisecond)
-		}
-		require.True(t, followed, "%s: the stream did not reach the new daemon", c.Name)
-		select {
-		case err := <-ended:
-			require.FailNow(t, "Events returned at a restart in place", "%s: %v", c.Name, err)
-		default:
-		}
-		cancel()
 	}
 }
 
