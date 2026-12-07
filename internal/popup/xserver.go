@@ -10,9 +10,13 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/randr"
+	"github.com/jezek/xgb/shape"
 	"github.com/jezek/xgb/xproto"
 )
 
@@ -24,6 +28,20 @@ type xserver struct {
 	gc     xproto.Gcontext
 	lsb    bool
 	chunk  int
+
+	// The visual of the card windows. With argb set it has an alpha channel.
+	depth  byte
+	visual xproto.Visualid
+	cmap   xproto.Colormap
+	argb   bool
+	// shaped: the server can take a window out of the pointer's way.
+	shaped bool
+	// cmAtom is the selection that a compositor owns while it runs.
+	cmAtom     xproto.Atom
+	composited atomic.Bool
+
+	done     chan struct{}
+	doneOnce sync.Once
 }
 
 // Open connects to the X server that DISPLAY names.
@@ -47,7 +65,23 @@ func Open() (*Display, error) {
 	}
 	d := newDisplay(x, fonts, x.workArea())
 	go x.loop(d)
+	go x.watch(d)
 	return d, nil
+}
+
+// argbVisual finds a 32-bit visual with the channels where pixels puts them.
+func argbVisual(screen *xproto.ScreenInfo) (xproto.Visualid, bool) {
+	for _, d := range screen.AllowedDepths {
+		if d.Depth != 32 {
+			continue
+		}
+		for _, v := range d.Visuals {
+			if v.Class == xproto.VisualClassTrueColor && v.RedMask == 0xff0000 && v.GreenMask == 0xff00 && v.BlueMask == 0xff {
+				return v.VisualId, true
+			}
+		}
+	}
+	return 0, false
 }
 
 func newXServer(conn *xgb.Conn) (*xserver, error) {
@@ -66,16 +100,107 @@ func newXServer(conn *xgb.Conn) (*xserver, error) {
 		conn: conn, screen: screen,
 		lsb:   setup.ImageByteOrder == xproto.ImageOrderLSBFirst,
 		chunk: int(setup.MaximumRequestLength)*4 - 64,
+		depth: screen.RootDepth, visual: screen.RootVisual, cmap: screen.DefaultColormap,
+		done: make(chan struct{}),
+	}
+	// A graphics context draws only on its own depth. like is a drawable of the depth of the card windows.
+	like := xproto.Drawable(screen.Root)
+	if visual, ok := argbVisual(screen); ok {
+		cmap, err := xproto.NewColormapId(conn)
+		if err != nil {
+			return nil, err
+		}
+		if err := xproto.CreateColormapChecked(conn, xproto.ColormapAllocNone, cmap, screen.Root, visual).Check(); err != nil {
+			return nil, fmt.Errorf("create the colormap of the cards: %w", err)
+		}
+		pix, err := xproto.NewPixmapId(conn)
+		if err != nil {
+			return nil, err
+		}
+		if err := xproto.CreatePixmapChecked(conn, 32, pix, xproto.Drawable(screen.Root), 1, 1).Check(); err != nil {
+			return nil, fmt.Errorf("create a 32-bit pixmap: %w", err)
+		}
+		x.depth, x.visual, x.cmap, x.argb, like = 32, visual, cmap, true, xproto.Drawable(pix)
 	}
 	var err error
 	if x.gc, err = xproto.NewGcontextId(conn); err != nil {
 		return nil, err
 	}
-	if err := xproto.CreateGCChecked(conn, x.gc, xproto.Drawable(screen.Root), 0, nil).Check(); err != nil {
+	if err := xproto.CreateGCChecked(conn, x.gc, like, 0, nil).Check(); err != nil {
 		return nil, fmt.Errorf("create the graphics context: %w", err)
+	}
+	if x.shaped = shape.Init(conn) == nil; !x.shaped {
+		slog.Error("the X server has no Shape extension: a card takes every click on it, open or closed")
+	}
+	x.cmAtom = x.atom(fmt.Sprintf("_NET_WM_CM_S%d", conn.DefaultScreen))
+	if x.checkCompositor(); !x.composited.Load() {
+		slog.Warn("the X display has no compositor with an alpha visual: the cards are solid until one runs")
 	}
 	return x, nil
 }
+
+// checkCompositor records whether a compositor runs. Only then does the
+// screen show through a faint pixel.
+func (x *xserver) checkCompositor() {
+	on := false
+	if x.argb && x.cmAtom != xproto.AtomNone {
+		if r, err := xproto.GetSelectionOwner(x.conn, x.cmAtom).Reply(); err == nil {
+			on = r.Owner != xproto.WindowNone
+		}
+	}
+	x.composited.Store(on)
+}
+
+func (x *xserver) seeThrough() bool { return x.composited.Load() }
+
+func (x *xserver) pointer() (image.Point, bool, error) {
+	r, err := xproto.QueryPointer(x.conn, x.screen.Root).Reply()
+	if err != nil {
+		return image.Point{}, false, fmt.Errorf("read the pointer: %w", err)
+	}
+	return image.Pt(int(r.RootX), int(r.RootY)), r.Mask&xproto.ModMaskControl != 0, nil
+}
+
+// setInput gives the window its whole area as input region, or none.
+func (x *xserver) setInput(w winID, on bool) {
+	if !x.shaped {
+		return
+	}
+	if on {
+		shape.Mask(x.conn, shape.SoSet, shape.SkInput, xproto.Window(w), 0, 0, xproto.PixmapNone)
+		return
+	}
+	shape.Rectangles(x.conn, shape.SoSet, shape.SkInput, xproto.ClipOrderingUnsorted, xproto.Window(w), 0, 0, nil)
+}
+
+// compositorEvery is how many polls pass between looks for a compositor.
+const compositorEvery = 50
+
+// watch polls the pointer until the connection ends.
+func (x *xserver) watch(d *Display) {
+	t := time.NewTicker(pollEvery)
+	defer t.Stop()
+	for n := 1; ; n++ {
+		select {
+		case <-x.done:
+			return
+		case <-t.C:
+		}
+		if n%compositorEvery == 0 {
+			x.checkCompositor()
+		}
+		if err := d.poll(); err != nil {
+			select {
+			case <-x.done:
+				return
+			default:
+				slog.Error("follow the pointer for the cards", "err", err)
+			}
+		}
+	}
+}
+
+func (x *xserver) end() { x.doneOnce.Do(func() { close(x.done) }) }
 
 // scaleFrom reads the scale a person set, else the Xft.dpi line of the X
 // resources that the desktop publishes.
@@ -159,16 +284,23 @@ func (x *xserver) create(size image.Point, name string) (winID, error) {
 	if err != nil {
 		return 0, err
 	}
-	mask := uint32(xproto.CwBackPixel | xproto.CwOverrideRedirect | xproto.CwEventMask)
+	// A window of another depth than its parent needs its own border pixel and colormap.
+	mask := uint32(xproto.CwBackPixel | xproto.CwBorderPixel | xproto.CwOverrideRedirect | xproto.CwEventMask | xproto.CwColormap)
+	back := uint32(0x1f2024)
+	if x.argb {
+		back = 0
+	}
 	values := []uint32{
-		0x1f2024,
+		back,
+		0,
 		1,
 		xproto.EventMaskExposure | xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease |
 			xproto.EventMaskPointerMotion | xproto.EventMaskEnterWindow | xproto.EventMaskLeaveWindow,
+		uint32(x.cmap),
 	}
-	err = xproto.CreateWindowChecked(x.conn, x.screen.RootDepth, win, x.screen.Root,
+	err = xproto.CreateWindowChecked(x.conn, x.depth, win, x.screen.Root,
 		0, 0, uint16(size.X), uint16(size.Y), 0,
-		xproto.WindowClassInputOutput, x.screen.RootVisual, mask, values).Check()
+		xproto.WindowClassInputOutput, x.visual, mask, values).Check()
 	if err != nil {
 		return 0, err
 	}
@@ -206,7 +338,7 @@ func (x *xserver) paint(w winID, img *image.RGBA) {
 		n := min(rows, height-top)
 		buf = pixels(img, top, n, x.lsb, buf)
 		xproto.PutImage(x.conn, xproto.ImageFormatZPixmap, xproto.Drawable(w), x.gc,
-			uint16(width), uint16(n), 0, int16(top), 0, x.screen.RootDepth, buf)
+			uint16(width), uint16(n), 0, int16(top), 0, x.depth, buf)
 	}
 }
 
@@ -217,12 +349,16 @@ func (x *xserver) settle() error {
 	return nil
 }
 
-func (x *xserver) close() { x.conn.Close() }
+func (x *xserver) close() {
+	x.end()
+	x.conn.Close()
+}
 
 // loop passes the events of the X server to the display until the
 // connection ends.
 func (x *xserver) loop(d *Display) {
 	defer close(d.clicks)
+	defer x.end()
 	for {
 		ev, err := x.conn.WaitForEvent()
 		if ev == nil && err == nil {

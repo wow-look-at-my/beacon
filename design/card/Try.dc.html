@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Try the card</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:"Go","DejaVu Sans",system-ui,sans-serif}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 520px; height: 340px; background: #26282d; display: flex; flex-direction: column"><div style="position: relative; height: 240px; overflow: hidden"><div style="height: 24px; background: #17181b; border-bottom: 1px solid #2a2c31; display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 0 12px">
+<span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; border: 2px solid #d8dae0; box-sizing: border-box"></span>
+<span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: #5aa2f0"></span>
+<span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 2px; background: #d8dae0"></span>
+</div>
+<div style="position: absolute; left: 24px; top: 44px; right: 24px; bottom: 16px; background: #f4f1ea; border-radius: 4px; padding: 14px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 7px; font-family: ui-monospace, monospace; font-size: 12px; color: #33312c; white-space: nowrap; overflow: hidden">
+<div>$ ninja -C out/rebuild</div>
+<div>[ 1412/9038 ] CXX Engine/Source/Runtime/Core/Private/Math/UnrealMath.cpp.o</div>
+<div>[ 1413/9038 ] CXX Engine/Source/Runtime/Core/Private/Misc/Parse.cpp.o</div>
+<div>[ 1414/9038 ] CXX Engine/Source/Runtime/Core/Private/Misc/Paths.cpp.o</div>
+<div>[ 1415/9038 ] CXX Engine/Source/Runtime/Core/Private/HAL/FileManager.cpp.o</div>
+<div>[ 1416/9038 ] CXX Engine/Source/Runtime/Core/Private/HAL/Memory.cpp.o</div>
+<button onClick="{{ under }}" style="position: absolute; top: 10px; right: 60px; height: 44px; padding: 0 16px; font-family: inherit; font-size: 12px; color: #f4f1ea; background: #33312c; border: 0; border-radius: 4px">A button under the cards</button>
+</div>
+<div style="position: absolute; top: 32px; right: 8px; display: flex; flex-direction: column; gap: 6px"><sc-if value="{{ show1 }}" hint-placeholder-val="{{ true }}"><div onMouseEnter="{{ in1 }}" onMouseLeave="{{ out }}" style="width: 340px; box-sizing: border-box; position: relative; border: 1px solid {{ edge1 }}; background: {{ bg1 }}; pointer-events: {{ pointer }}"><button onClick="{{ open1 }}" style="display: flex; flex-direction: column; gap: 3px; width: 100%; box-sizing: border-box; padding: 8px; border: 0; background: none; text-align: left"><span style="display: flex; align-items: center; gap: 6px; height: 16px; padding-right: {{ pad1 }}"><span style="flex: 1; min-width: 0; font-size: 13px; font-weight: 700; color: #f2f2f2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">unreal-engine-sdk #102</span><span style="font-size: 12px; color: #e4e6ea; white-space: nowrap">22m left · 0%</span></span><sc-if value="{{ on1 }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; line-height: 15px; color: #e4e6ea; overflow-wrap: anywhere">building · UNREAL-ENGINE-SDK/ref=511bda9f/origin=rebuil…</span></sc-if></button><sc-if value="{{ on1 }}" hint-placeholder-val="{{ false }}"><button aria-label="Dismiss" onClick="{{ close1 }}" style="position: absolute; top: 9px; right: 8px; width: 14px; height: 14px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="8" height="8" viewBox="0 0 8 8" style="display: block"><path d="M0.5 0.5 L7.5 7.5 M7.5 0.5 L0.5 7.5" stroke="#b8bbc2" stroke-width="1.2" fill="none"/></svg></button></sc-if></div></sc-if><sc-if value="{{ show2 }}" hint-placeholder-val="{{ true }}"><div onMouseEnter="{{ in2 }}" onMouseLeave="{{ out }}" style="width: 340px; box-sizing: border-box; position: relative; border: 1px solid {{ edge2 }}; background: {{ bg2 }}; pointer-events: {{ pointer }}"><button onClick="{{ open2 }}" style="display: flex; flex-direction: column; gap: 3px; width: 100%; box-sizing: border-box; padding: 8px; border: 0; background: none; text-align: left"><span style="display: flex; align-items: center; gap: 6px; height: 16px; padding-right: {{ pad2 }}"><span style="flex: 1; min-width: 0; font-size: 13px; font-weight: 700; color: #f2f2f2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">beacon #57</span><span style="font-size: 12px; color: #e4e6ea; white-space: nowrap">3m left · 62%</span></span><sc-if value="{{ on2 }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; line-height: 15px; color: #e4e6ea; overflow-wrap: anywhere">testing · beacon/ref=9c1e44d/origin=push</span></sc-if></button><sc-if value="{{ on2 }}" hint-placeholder-val="{{ false }}"><button aria-label="Dismiss" onClick="{{ close2 }}" style="position: absolute; top: 9px; right: 8px; width: 14px; height: 14px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="8" height="8" viewBox="0 0 8 8" style="display: block"><path d="M0.5 0.5 L7.5 7.5 M7.5 0.5 L0.5 7.5" stroke="#b8bbc2" stroke-width="1.2" fill="none"/></svg></button></sc-if></div></sc-if><sc-if value="{{ show3 }}" hint-placeholder-val="{{ true }}"><div onMouseEnter="{{ in3 }}" onMouseLeave="{{ out }}" style="width: 340px; box-sizing: border-box; position: relative; border: 1px solid {{ edge3 }}; background: {{ bg3 }}; pointer-events: {{ pointer }}"><button onClick="{{ open3 }}" style="display: flex; flex-direction: column; gap: 3px; width: 100%; box-sizing: border-box; padding: 8px; border: 0; background: none; text-align: left"><span style="display: flex; align-items: center; gap: 6px; height: 16px; padding-right: {{ pad3 }}"><span style="flex: 1; min-width: 0; font-size: 13px; font-weight: 700; color: #f2f2f2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">slopfix #214</span><span style="font-size: 12px; color: #e4e6ea; white-space: nowrap">9m left · 35%</span></span><sc-if value="{{ on3 }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; line-height: 15px; color: #e4e6ea; overflow-wrap: anywhere">building · slopfix/ref=77ab01c/origin=push</span></sc-if></button><sc-if value="{{ on3 }}" hint-placeholder-val="{{ false }}"><button aria-label="Dismiss" onClick="{{ close3 }}" style="position: absolute; top: 9px; right: 8px; width: 14px; height: 14px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="8" height="8" viewBox="0 0 8 8" style="display: block"><path d="M0.5 0.5 L7.5 7.5 M7.5 0.5 L0.5 7.5" stroke="#b8bbc2" stroke-width="1.2" fill="none"/></svg></button></sc-if></div></sc-if></div></div><div style="flex: 1; display: flex; align-items: center; gap: 12px; padding: 0 24px; border-top: 1px solid #3c3e45; background: #1f2024">
+<button onClick="{{ toggle }}" aria-pressed="{{ pressed }}" style="height: 44px; min-width: 132px; padding: 0 16px; font-size: 14px; font-weight: 700; color: {{ keyInk }}; background: {{ keyBack }}; border: 1px solid #b8bbc2; border-radius: 6px">{{ keyLabel }}</button>
+<button onClick="{{ reset }}" style="height: 44px; padding: 0 14px; font-size: 13px; color: #f2f2f2; background: #2f3138; border: 1px solid #3c3e45; border-radius: 6px">Reset</button>
+<div style="flex: 1; min-width: 0; font-size: 13px; line-height: 18px; color: #d8dae0">{{ log }}</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"restOpacity":{"editor":"range","default":0.5,"min":0.2,"max":1,"step":0.05},"$preview":{"width":520,"height":340}}'>
+class Component extends DCLogic {
+state = { ctrl: false, hover: 0, gone: {}, log: 'Ctrl is up. Click a card: the click lands on what is under it.' };
+renderVals() {
+const s = this.state;
+const rest = this.props.restOpacity ?? 0.5;
+const cards = [{"title":"unreal-engine-sdk #102","pct":0,"fill":"58, 90, 128"},{"title":"beacon #57","pct":62,"fill":"56, 101, 75"},{"title":"slopfix #214","pct":35,"fill":"58, 90, 128"}];
+const v = {
+pointer: s.ctrl ? 'auto' : 'none',
+pressed: s.ctrl ? 'true' : 'false',
+keyLabel: s.ctrl ? 'Ctrl is held' : 'Hold Ctrl',
+keyInk: s.ctrl ? '#1f2024' : '#f2f2f2',
+keyBack: s.ctrl ? '#f2f2f2' : '#2f3138',
+log: s.log,
+toggle: () => this.setState({ ctrl: !s.ctrl, hover: 0, log: s.ctrl ? 'Ctrl is up. Click a card: the click lands on what is under it.' : 'Ctrl is down. Point at a card: only that card goes solid.' }),
+reset: () => this.setState({ ctrl: false, hover: 0, gone: {}, log: 'Ctrl is up. Click a card: the click lands on what is under it.' }),
+under: () => this.setState({ log: 'The click reached the window under the cards.' }),
+out: () => this.setState({ hover: 0 }),
+};
+cards.forEach((c, i) => {
+const n = i + 1;
+const on = s.ctrl && s.hover === n;
+const a = on ? 1 : rest;
+v['show' + n] = !s.gone[n];
+v['on' + n] = on;
+v['pad' + n] = on ? '20px' : '0px';
+v['edge' + n] = 'rgba(60, 62, 69, ' + a + ')';
+v['bg' + n] = 'linear-gradient(to right, rgba(' + c.fill + ', ' + a + ') ' + c.pct + '%, rgba(31, 32, 36, ' + a + ') ' + c.pct + '%)';
+v['in' + n] = () => this.setState({ hover: n });
+v['open' + n] = () => this.setState({ log: 'Opened the link of ' + c.title + '.' });
+v['close' + n] = () => this.setState({ gone: { ...s.gone, [n]: true }, hover: 0, log: 'Dismissed ' + c.title + '.' });
+});
+return v;
+}
+}
+</script>
+</body>
+</html>

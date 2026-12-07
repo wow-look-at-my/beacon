@@ -17,9 +17,12 @@ import (
 type fakeWin struct {
 	rect   image.Rectangle
 	shown  bool
+	input  bool
 	name   string
 	paints int
 	last   *image.RGBA
+	// placed counts up over every place call: the highest is on top.
+	placed int
 }
 
 // fake is a backend with no window system behind it. It runs on every host.
@@ -27,8 +30,48 @@ type fake struct {
 	mu      sync.Mutex
 	next    winID
 	wins    map[winID]*fakeWin
+	places  int
 	failNew error
 	closed  bool
+	// The pointer that the next poll reads.
+	at      image.Point
+	ctrl    bool
+	failPtr error
+	see     bool
+}
+
+func (f *fake) setInput(w winID, on bool) {
+	f.mu.Lock()
+	f.wins[w].input = on
+	f.mu.Unlock()
+}
+
+func (f *fake) pointer() (image.Point, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.at, f.ctrl, f.failPtr
+}
+
+func (f *fake) seeThrough() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.see
+}
+
+// point moves the pointer of the fake and polls once.
+func (f *fake) point(t *testing.T, d *Display, at image.Point, ctrl bool) {
+	t.Helper()
+	f.mu.Lock()
+	f.at, f.ctrl = at, ctrl
+	f.mu.Unlock()
+	require.NoError(t, d.poll())
+}
+
+// open puts the pointer on the closed card of id with Ctrl down.
+func (f *fake) open(t *testing.T, d *Display, id string) {
+	t.Helper()
+	f.point(t, d, f.win(d.idOf(id)).rect.Min.Add(image.Pt(3, 3)), true)
+	require.True(t, f.win(d.idOf(id)).input, "the card of %s did not open", id)
 }
 
 func newFake() *fake { return &fake{wins: map[winID]*fakeWin{}} }
@@ -46,7 +89,8 @@ func (f *fake) create(size image.Point, name string) (winID, error) {
 
 func (f *fake) place(w winID, r image.Rectangle) {
 	f.mu.Lock()
-	f.wins[w].rect = r
+	f.places++
+	f.wins[w].rect, f.wins[w].placed = r, f.places
 	f.mu.Unlock()
 }
 
@@ -125,7 +169,8 @@ func TestDisplayStacksCardsFromTheTopRight(t *testing.T) {
 	a, b := f.win(d.idOf("a")), f.win(d.idOf("b"))
 	assert.Equal(t, "beacon: a", a.name)
 	assert.True(t, a.shown && b.shown)
-	assert.Equal(t, Layout(ask, d.fonts).Size, a.rect.Size(), "the window is as large as the card and no larger")
+	assert.Equal(t, Layout(ask, d.fonts, false).Size, a.rect.Size(), "the window is as large as the closed card and no larger")
+	assert.False(t, a.input || b.input, "a closed card lets a click through")
 	assert.Equal(t, image.Pt(screen.Max.X-edgeMargin, edgeMargin), image.Pt(a.rect.Max.X, a.rect.Min.Y))
 	assert.Equal(t, a.rect.Max.Y+stackGap, b.rect.Min.Y, "the second card sits under the first")
 	assert.Equal(t, 1, a.paints)
@@ -152,14 +197,122 @@ func TestDisplayRedrawsInPlace(t *testing.T) {
 	assert.Equal(t, first, d.idOf("w"), "an update keeps the window")
 	w := f.win(first)
 	assert.Equal(t, 2, w.paints)
-	assert.Equal(t, Layout(work, d.fonts).Size, w.rect.Size(), "the window follows a card that grew")
+	assert.Equal(t, Layout(work, d.fonts, false).Size, w.rect.Size(), "a body adds nothing to a closed card")
 	assert.Equal(t, 1, f.count())
+
+	f.open(t, d, "w")
+	assert.Equal(t, Layout(work, d.fonts, true).Size, f.win(first).rect.Size())
+	work.Body = "linking\nthe last object"
+	require.NoError(t, d.Show("w", work, 0))
+	assert.Equal(t, Layout(work, d.fonts, true).Size, f.win(first).rect.Size(), "an update keeps the card open, and the window follows a card that grew")
+	assert.True(t, f.win(first).input)
+}
+
+func TestDisplayOpensTheCardUnderThePointerWithCtrl(t *testing.T) {
+	d, f := fakeDisplay(t)
+	for _, id := range []string{"a", "b", "c"} {
+		require.NoError(t, d.Show(id, ask, 0))
+	}
+	win := func(id string) fakeWin { return f.win(d.idOf(id)) }
+	rest := map[string]image.Rectangle{"a": win("a").rect, "b": win("b").rect, "c": win("c").rect}
+	onB := rest["b"].Min.Add(image.Pt(5, 5))
+	closed, full := Layout(ask, d.fonts, false).Size, Layout(ask, d.fonts, true).Size
+	paints := win("b").paints
+
+	f.point(t, d, onB, false)
+	assert.False(t, win("b").input, "the pointer alone opens nothing")
+	assert.Equal(t, paints, win("b").paints)
+	f.point(t, d, image.Pt(5, 5), true)
+	assert.False(t, win("a").input || win("b").input || win("c").input, "Ctrl alone opens nothing")
+
+	f.point(t, d, onB, true)
+	assert.True(t, win("b").input, "Ctrl with the pointer on a card opens that card")
+	assert.False(t, win("a").input || win("c").input, "the other cards stay closed")
+	assert.Equal(t, image.Rectangle{Min: rest["b"].Min, Max: rest["b"].Min.Add(full)}, win("b").rect, "the open card grows down from its place")
+	assert.Equal(t, rest["c"], win("c").rect, "the card under it does not move")
+	assert.Greater(t, win("b").placed, win("c").placed, "the open card is on top of the card it covers")
+	assert.Equal(t, full, win("b").last.Bounds().Size(), "the open card is painted")
+	require.True(t, win("b").rect.Overlaps(rest["c"]))
+
+	// The open card keeps the pointer where it covers the card under it.
+	f.point(t, d, image.Pt(onB.X, rest["c"].Min.Y+1), true)
+	assert.True(t, win("b").input)
+	assert.False(t, win("c").input)
+
+	f.point(t, d, image.Pt(onB.X, win("b").rect.Max.Y), true)
+	assert.False(t, win("b").input, "the card closes when the pointer leaves it")
+	assert.Equal(t, rest["b"], win("b").rect)
+	assert.Equal(t, closed, win("b").last.Bounds().Size())
+
+	f.point(t, d, rest["c"].Min, true)
+	assert.True(t, win("c").input)
+	f.point(t, d, rest["c"].Min, false)
+	assert.False(t, win("c").input, "the card closes when Ctrl goes up")
+	assert.Equal(t, rest["c"], win("c").rect)
+
+	// A card that goes away while it is open leaves no card open.
+	f.open(t, d, "a")
+	d.Hide("a")
+	f.point(t, d, win("b").rect.Min, true)
+	assert.True(t, win("b").input)
+}
+
+func TestDisplayKeepsAnOpenCardOnTheScreen(t *testing.T) {
+	d, f := fakeDisplay(t)
+	tall := ask
+	tall.Body = "line\nline\nline"
+	// One card less than the screen holds, so the last one is shown.
+	n := screen.Dy()/(Layout(tall, d.fonts, false).Size.Y+stackGap) - 1
+	last := ""
+	for i := range n {
+		last = string(rune('a' + i))
+		require.NoError(t, d.Show(last, tall, 0))
+	}
+	require.True(t, f.win(d.idOf(last)).shown)
+	f.open(t, d, last)
+	r := f.win(d.idOf(last)).rect
+	assert.Equal(t, Layout(tall, d.fonts, true).Size, r.Size())
+	assert.Equal(t, screen.Max.Y, r.Max.Y, "an open card that would hang over the bottom moves up to fit")
+}
+
+func TestDisplayPollFollowsTheBackend(t *testing.T) {
+	d, f := fakeDisplay(t)
+	f.failPtr = errors.New("gone")
+	require.NoError(t, d.poll(), "with no card up, the display does not read the pointer")
+	require.NoError(t, d.Show("w", Content{Accent: accent, Title: "Building", Bar: &Bar{Fraction: 0.5, Known: true}}, 0))
+	require.ErrorContains(t, d.poll(), "gone")
+	f.failPtr = nil
+
+	w := d.idOf("w")
+	probe := image.Pt(cardWidth-3, f.win(w).rect.Dy()-2)
+	assert.Equal(t, colBack, f.win(w).last.RGBAAt(probe.X, probe.Y), "with no compositor the card is solid")
+	f.mu.Lock()
+	f.see = true
+	f.mu.Unlock()
+	require.NoError(t, d.poll())
+	assert.Equal(t, faint(colBack, restAlpha), f.win(w).last.RGBAAt(probe.X, probe.Y), "a compositor that starts makes the closed card faint")
+}
+
+func TestDisplayIgnoresInputOnAClosedCard(t *testing.T) {
+	d, f := fakeDisplay(t)
+	require.NoError(t, d.Show("q", ask, 0))
+	w := d.idOf("q")
+	paints := f.win(w).paints
+	d.handle(input{win: w, kind: inMove, at: image.Pt(3, 3)})
+	d.handle(input{win: w, kind: inPress, at: image.Pt(3, 3)})
+	d.handle(input{win: w, kind: inRelease, at: image.Pt(3, 3)})
+	_, ok := clickOf(d)
+	assert.False(t, ok, "a closed card takes no click")
+	assert.Equal(t, paints, f.win(w).paints)
+	d.handle(input{win: w, kind: inExpose})
+	assert.Equal(t, paints+1, f.win(w).paints, "an exposed closed card is painted again")
 }
 
 func TestDisplayTurnsInputIntoClicks(t *testing.T) {
 	d, f := fakeDisplay(t)
 	require.NoError(t, d.Show("q", ask, 0))
 	w := d.idOf("q")
+	f.open(t, d, "q")
 	d.mu.Lock()
 	deny := d.cards["q"].card.Hits[2].Rect
 	cross := d.cards["q"].card.Hits[0].Rect
@@ -208,25 +361,25 @@ func TestDisplayTurnsInputIntoClicks(t *testing.T) {
 }
 
 func TestDisplayDropsAClickNobodyReads(t *testing.T) {
-	d, _ := fakeDisplay(t)
+	d, f := fakeDisplay(t)
 	require.NoError(t, d.Show("q", ask, 0))
+	f.open(t, d, "q")
 	for range cap(d.clicks) + 5 {
 		d.press("q", image.Pt(0, 0))
 	}
 	assert.Len(t, d.clicks, cap(d.clicks), "the display does not block on a full queue")
 }
 
-func TestDisplayTimesACardOutUnlessThePointerIsOnIt(t *testing.T) {
-	d, _ := fakeDisplay(t)
+func TestDisplayTimesACardOutUnlessItIsOpen(t *testing.T) {
+	d, f := fakeDisplay(t)
 	require.NoError(t, d.Show("gone", Content{Accent: accent, Title: "saved"}, 20*time.Millisecond))
 	require.Eventually(t, func() bool { return !d.Has("gone") }, 5*time.Second, 5*time.Millisecond)
 
-	require.NoError(t, d.Show("held", Content{Accent: accent, Title: "saved"}, 20*time.Millisecond))
-	w := d.idOf("held")
-	d.handle(input{win: w, kind: inMove, at: image.Pt(5, 5)})
-	time.Sleep(150 * time.Millisecond)
-	assert.True(t, d.Has("held"), "the pointer holds the card up")
-	d.handle(input{win: w, kind: inLeave})
+	require.NoError(t, d.Show("held", Content{Accent: accent, Title: "saved"}, 200*time.Millisecond))
+	f.open(t, d, "held")
+	time.Sleep(400 * time.Millisecond)
+	assert.True(t, d.Has("held"), "an open card stays up")
+	f.point(t, d, image.Pt(5, 5), false)
 	require.Eventually(t, func() bool { return !d.Has("held") }, HoverHold+5*time.Second, 10*time.Millisecond)
 
 	require.NoError(t, d.Show("kept", Content{Accent: accent, Title: "saved"}, 20*time.Millisecond))
@@ -238,7 +391,7 @@ func TestDisplayTimesACardOutUnlessThePointerIsOnIt(t *testing.T) {
 
 func TestDisplayKeepsACardWithNoRoomUnmapped(t *testing.T) {
 	d, f := fakeDisplay(t)
-	n := screen.Dy()/Layout(ask, d.fonts).Size.Y + 2
+	n := screen.Dy()/Layout(ask, d.fonts, false).Size.Y + 2
 	ids := make([]string, n)
 	for i := range ids {
 		ids[i] = string(rune('a' + i))
@@ -254,14 +407,6 @@ func TestDisplayKeepsACardWithNoRoomUnmapped(t *testing.T) {
 	assert.True(t, last().shown, "it shows when the cards above it go")
 	assert.Less(t, gone, n-1)
 	assert.LessOrEqual(t, last().rect.Max.Y, screen.Max.Y)
-
-	// A card that grew past the edge goes back to waiting.
-	tall := ask
-	tall.Body = "line\nline\nline"
-	for _, id := range ids[gone:] {
-		require.NoError(t, d.Show(id, tall, 0))
-	}
-	assert.False(t, last().shown)
 }
 
 func TestDisplayReportsAWindowItCannotMake(t *testing.T) {
@@ -275,9 +420,9 @@ func TestPixelsFollowTheByteOrderOfTheServer(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
 	img.SetRGBA(0, 1, accent)
 	row := pixels(img, 1, 1, true, nil)
-	assert.Equal(t, []byte{accent.B, accent.G, accent.R, 0, 0, 0, 0, 0}, row)
+	assert.Equal(t, []byte{accent.B, accent.G, accent.R, accent.A, 0, 0, 0, 0}, row, "the alpha goes with the color")
 	row = pixels(img, 1, 1, false, row)
-	assert.Equal(t, []byte{0, accent.R, accent.G, accent.B, 0, 0, 0, 0}, row)
+	assert.Equal(t, []byte{accent.A, accent.R, accent.G, accent.B, 0, 0, 0, 0}, row)
 	assert.Len(t, pixels(img, 0, 2, true, nil), 16)
 }
 

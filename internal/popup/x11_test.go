@@ -54,6 +54,20 @@ func (r *rig) hit(id string, i int) image.Rectangle {
 
 func (r *rig) click(p image.Point) { r.u.Click(p) }
 
+func (r *rig) isOpen(id string) bool {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	w := r.d.cards[id]
+	return w != nil && w.open
+}
+
+// open puts the pointer on the card of id and holds Ctrl until the card opens.
+func (r *rig) open(id string) {
+	r.u.Move(r.frame(id).Min.Add(image.Pt(3, 3)))
+	r.u.Ctrl(true)
+	require.Eventually(r.t, func() bool { return r.isOpen(id) }, 5*time.Second, 10*time.Millisecond, "the card of %s did not open", id)
+}
+
 func (r *rig) next(wait time.Duration) (Click, bool) {
 	select {
 	case c := <-r.d.Clicks():
@@ -79,8 +93,8 @@ func TestCardIsAnExactWindowInTheTopRightCorner(t *testing.T) {
 	r := newRig(t)
 	require.NoError(t, r.d.Show("q", question, 0))
 	fr := r.frame("q")
-	card := Layout(question, r.d.fonts)
-	assert.Equal(t, card.Size, fr.Size(), "the window is as large as the card and no larger")
+	card := Layout(question, r.d.fonts, false)
+	assert.Equal(t, card.Size, fr.Size(), "the window is as large as the closed card and no larger")
 	assert.Equal(t, screenW-edgeMargin, fr.Max.X)
 	assert.Equal(t, edgeMargin, fr.Min.Y)
 
@@ -99,7 +113,23 @@ func TestCardIsAnExactWindowInTheTopRightCorner(t *testing.T) {
 func TestClicksLandWithPixelAccuracy(t *testing.T) {
 	r := newRig(t)
 	require.NoError(t, r.d.Show("q", question, 0))
+	closed := r.frame("q")
+
+	r.click(closed.Min.Add(image.Pt(3, 3)))
+	assert.Equal(t, xproto.Window(0), r.u.Under(), "the pointer on a closed card is on what is under the card")
+	_, ok := r.next(300 * time.Millisecond)
+	assert.False(t, ok, "a click on a closed card goes through it")
+	r.u.Ctrl(true)
+	r.u.Move(image.Pt(5, 700))
+	time.Sleep(4 * pollEvery)
+	assert.False(t, r.isOpen("q"), "Ctrl with the pointer off the card opens nothing")
+	r.u.Ctrl(false)
+
+	r.open("q")
 	fr := r.frame("q")
+	assert.Equal(t, closed.Min, fr.Min, "the card opens in its place")
+	assert.Equal(t, Layout(question, r.d.fonts, true).Size, fr.Size(), "the window of an open card is as large as the whole card")
+	assert.NotEqual(t, xproto.Window(0), r.u.Under(), "the pointer on an open card is on the card")
 	deny := r.hit("q", 2)
 
 	r.click(fr.Min.Add(deny.Min).Add(image.Pt(deny.Dx()/2, deny.Dy()/2)))
@@ -125,20 +155,30 @@ func TestClicksLandWithPixelAccuracy(t *testing.T) {
 		_, ok = r.next(300 * time.Millisecond)
 		assert.False(t, ok, "a click beside the card is not a click on it: %v", outside)
 	}
+	require.Eventually(t, func() bool { return !r.isOpen("q") }, 5*time.Second, 10*time.Millisecond, "the card closes when the pointer leaves it")
+	assert.Equal(t, closed, r.frame("q"))
+
+	r.open("q")
+	r.u.Ctrl(false)
+	require.Eventually(t, func() bool { return !r.isOpen("q") }, 5*time.Second, 10*time.Millisecond, "the card closes when Ctrl goes up")
 }
 
 func TestCardsStackAndCloseUp(t *testing.T) {
 	r := newRig(t)
 	require.NoError(t, r.d.Show("a", question, 0))
-	require.NoError(t, r.d.Show("b", Content{Accent: accent, Title: "Building", Bar: &Bar{Fraction: 0.3, Known: true, Text: "30%"}}, 0))
+	require.NoError(t, r.d.Show("b", Content{Accent: accent, Title: "Building", Note: "30%", Bar: &Bar{Fraction: 0.3, Known: true}}, 0))
 	a, b := r.frame("a"), r.frame("b")
 	assert.Equal(t, a.Max.Y+stackGap, b.Min.Y, "the second card sits under the first")
 	assert.Equal(t, a.Max.X, b.Max.X)
 
+	r.open("a")
+	assert.Equal(t, b, r.frame("b"), "the card under an open card does not move")
+	assert.True(t, r.frame("a").Overlaps(b), "the open card grows over the card under it")
 	r.click(a.Min.Add(r.hit("a", 0).Min).Add(image.Pt(3, 3)))
 	c, ok := r.next(5 * time.Second)
 	require.True(t, ok)
 	assert.Equal(t, Click{ID: "a", Action: ActionClose}, c)
+	r.u.Ctrl(false)
 	r.d.Hide("a")
 	assert.False(t, r.d.Has("a"))
 	assert.Equal(t, edgeMargin, r.frame("b").Min.Y, "the card under a closed one moves up")
@@ -150,10 +190,11 @@ func TestShowAgainRedrawsInPlace(t *testing.T) {
 	require.NoError(t, r.d.Show("w", work, 0))
 	r.d.mu.Lock()
 	first := r.d.cards["w"].win
-	bar := r.d.cards["w"].card.bar
+	size := r.d.cards["w"].card.Size
 	r.d.mu.Unlock()
-	probe := image.Pt(bar.Min.X+bar.Dx()*3/4, (bar.Min.Y+bar.Max.Y)/2)
-	assert.Equal(t, [3]byte{colTrack.R, colTrack.G, colTrack.B}, r.pixel("w", probe))
+	// The row above the bottom border holds no text.
+	probe := image.Pt(size.X*3/4, size.Y-2)
+	assert.Equal(t, [3]byte{colBack.R, colBack.G, colBack.B}, r.pixel("w", probe))
 
 	work.Bar = &Bar{Fraction: 0.9, Known: true}
 	require.NoError(t, r.d.Show("w", work, 0))
@@ -161,26 +202,26 @@ func TestShowAgainRedrawsInPlace(t *testing.T) {
 	second := r.d.cards["w"].win
 	r.d.mu.Unlock()
 	assert.Equal(t, first, second, "an update keeps the window")
-	assert.Equal(t, [3]byte{accent.R, accent.G, accent.B}, r.pixel("w", probe), "the bar moved on the screen")
+	done := doneColor(accent)
+	assert.Equal(t, [3]byte{done.R, done.G, done.B}, r.pixel("w", probe), "the done part of the back moved on the screen")
 }
 
-func TestCardWithATimeGoesAwayUnlessThePointerIsOnIt(t *testing.T) {
+func TestCardWithATimeGoesAwayUnlessItIsOpen(t *testing.T) {
 	r := newRig(t)
 	require.NoError(t, r.d.Show("gone", Content{Accent: accent, Title: "saved"}, 50*time.Millisecond))
 	require.Eventually(t, func() bool { return !r.d.Has("gone") }, 5*time.Second, 10*time.Millisecond)
 
 	require.NoError(t, r.d.Show("held", Content{Accent: accent, Title: "saved"}, 400*time.Millisecond))
-	fr := r.frame("held")
-	r.u.Move(fr.Min.Add(image.Pt(5, 5)))
+	r.open("held")
 	time.Sleep(900 * time.Millisecond)
-	assert.True(t, r.d.Has("held"), "the pointer holds the card up")
+	assert.True(t, r.d.Has("held"), "an open card stays up")
 	r.u.Move(image.Pt(5, 700))
 	require.Eventually(t, func() bool { return !r.d.Has("held") }, 2*HoverHold+5*time.Second, 20*time.Millisecond)
 }
 
 func TestACardWithNoRoomWaits(t *testing.T) {
 	r := newRig(t)
-	n := screenH/Layout(question, r.d.fonts).Size.Y + 2
+	n := screenH/Layout(question, r.d.fonts, false).Size.Y + 2
 	ids := make([]string, n)
 	for i := range ids {
 		ids[i] = string(rune('a' + i))

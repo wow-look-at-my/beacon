@@ -18,18 +18,19 @@ import (
 
 // Content is what one card shows. Every part but the title is optional.
 type Content struct {
-	Accent  color.RGBA
-	Title   string
+	Accent color.RGBA
+	Title  string
+	// Note is short text at the right end of the title row.
+	Note    string
 	Body    string
 	Bar     *Bar
 	Buttons []Button
 }
 
-// Bar is a progress bar. Known is false for work whose end is not known.
+// Bar is how far work is. Known is false for work whose end is not known.
 type Bar struct {
 	Fraction float64
 	Known    bool
-	Text     string
 }
 
 // Button is one button. A click reports its Action.
@@ -56,11 +57,16 @@ const (
 	borderSize = 1
 )
 
+// Its text stays solid.
+const restAlpha = 128
+
+const doneShare = 45
+
 var (
 	colBack   = color.RGBA{0x1f, 0x20, 0x24, 0xff}
 	colBorder = color.RGBA{0x3c, 0x3e, 0x45, 0xff}
 	colTitle  = color.RGBA{0xf2, 0xf2, 0xf2, 0xff}
-	colBody   = color.RGBA{0xb8, 0xbb, 0xc2, 0xff}
+	colBody   = color.RGBA{0xe4, 0xe6, 0xea, 0xff}
 	colTrack  = color.RGBA{0x3c, 0x3e, 0x45, 0xff}
 	colButton = color.RGBA{0x2f, 0x31, 0x38, 0xff}
 	colHover  = color.RGBA{0x4a, 0x4d, 0x57, 0xff}
@@ -159,45 +165,49 @@ type Card struct {
 
 	c             Content
 	f             *Fonts
-	title         string
+	open          bool
+	title, note   string
+	notePos       image.Point
 	body          []string
 	titleY, bodyY int
-	bar           image.Rectangle
-	barText       image.Point
+	// done is the part of the back that shows work done. strip is the bottom edge of work with no known end.
+	done, strip image.Rectangle
 }
 
-// Layout places the parts of c. The cross is the first hit.
-func Layout(c Content, f *Fonts) *Card {
-	k := &Card{c: c, f: f}
+// Layout places the parts of c. A closed card is the title row alone and
+// takes no click. An open card adds the cross (the first hit), the body and
+// the buttons.
+func Layout(c Content, f *Fonts, open bool) *Card {
+	k := &Card{c: c, f: f, open: open}
 	w := f.px(cardWidth)
 	left := f.px(pad)
 	right := w - f.px(pad)
 	inner := right - left
 	cs := f.px(closeSize)
-	k.Hits = append(k.Hits, Hit{Rect: image.Rect(right-cs, f.px(pad), right, f.px(pad)+cs), Action: ActionClose})
-
 	y := f.px(pad)
-	// The bar is the bottom edge of the card.
-	note := 0
-	if c.Bar != nil && c.Bar.Text != "" {
-		note = width(f.body, c.Bar.Text) + f.px(gap)
+	row := max(lineHeight(f.title), cs)
+
+	end := right
+	if open {
+		k.Hits = append(k.Hits, Hit{Rect: image.Rect(right-cs, y, right, y+cs), Action: ActionClose})
+		end -= cs + f.px(gap)
 	}
-	titleRoom := inner - cs - f.px(gap)
-	if c.Body == "" {
-		titleRoom -= note
-		k.barText = image.Pt(right-cs-note, y+(max(lineHeight(f.title), cs)-lineHeight(f.body))/2)
+	if c.Note != "" {
+		k.note = fit(f.body, c.Note, (end-left)/2)
+		end -= width(f.body, k.note)
+		k.notePos = image.Pt(end, y+(row-lineHeight(f.body))/2)
+		end -= f.px(gap)
 	}
-	k.title = fit(f.title, c.Title, titleRoom)
+	k.title = fit(f.title, c.Title, end-left)
 	k.titleY = y
-	y += max(lineHeight(f.title), cs)
-	if c.Body != "" {
-		k.body = wrap(f.body, c.Body, inner-note, bodyLines)
+	y += row
+	if open && c.Body != "" {
+		k.body = wrap(f.body, c.Body, inner, bodyLines)
 		y += f.px(gap) / 2
 		k.bodyY = y
-		k.barText = image.Pt(right-note+f.px(gap), y)
 		y += len(k.body) * lineHeight(f.body)
 	}
-	if len(c.Buttons) > 0 {
+	if open && len(c.Buttons) > 0 {
 		y += f.px(gap)
 		x := left
 		for _, b := range c.Buttons {
@@ -213,9 +223,12 @@ func Layout(c Content, f *Fonts) *Card {
 		y += f.px(btnHeight)
 	}
 	k.Size = image.Pt(w, y+f.px(pad))
-	if c.Bar != nil {
-		k.Size.Y += f.px(barHeight) - f.px(borderSize)
-		k.bar = image.Rect(0, k.Size.Y-f.px(barHeight), w, k.Size.Y)
+	switch {
+	case c.Bar == nil:
+	case c.Bar.Known:
+		k.done = image.Rect(0, 0, int(float64(w)*min(max(c.Bar.Fraction, 0), 1)+0.5), k.Size.Y)
+	default:
+		k.strip = image.Rect(0, k.Size.Y-f.px(barHeight), w, k.Size.Y)
 	}
 	return k
 }
@@ -239,21 +252,44 @@ func text(img *image.RGBA, face font.Face, x, top int, s string, c color.RGBA) {
 	d.DrawString(s)
 }
 
-// Draw paints the card.
-func (k *Card) Draw(hover int) *image.RGBA {
+// faint scales a solid color to alpha a. The result is premultiplied, as
+// image.RGBA and an ARGB window both hold it.
+func faint(c color.RGBA, a uint8) color.RGBA {
+	s := func(v uint8) uint8 { return uint8((int(v)*int(a) + 127) / 255) }
+	return color.RGBA{s(c.R), s(c.G), s(c.B), a}
+}
+
+// doneColor is the back of the done part: the accent mixed into the back.
+func doneColor(accent color.RGBA) color.RGBA {
+	m := func(a, b uint8) uint8 { return uint8((int(a)*doneShare + int(b)*(100-doneShare) + 50) / 100) }
+	return color.RGBA{m(accent.R, colBack.R), m(accent.G, colBack.G), m(accent.B, colBack.B), 0xff}
+}
+
+// Draw paints the card. With see set, the back of a closed card lets the
+// screen under it show. The text is solid on every card.
+func (k *Card) Draw(hover int, see bool) *image.RGBA {
 	f := k.f
+	a := uint8(0xff)
+	if see && !k.open {
+		a = restAlpha
+	}
 	img := image.NewRGBA(image.Rectangle{Max: k.Size})
-	fill(img, img.Bounds(), colBorder)
+	all := img.Bounds()
+	fill(img, all, faint(colBack, a))
+	fill(img, k.done, faint(doneColor(k.c.Accent), a))
+	k.drawStrip(img, a)
 	b := f.px(borderSize)
-	fill(img, img.Bounds().Inset(b), colBack)
+	edge := faint(colBorder, a)
+	fill(img, image.Rect(0, 0, all.Max.X, b), edge)
+	fill(img, image.Rect(0, all.Max.Y-b, all.Max.X, all.Max.Y), edge)
+	fill(img, image.Rect(0, 0, b, all.Max.Y), edge)
+	fill(img, image.Rect(all.Max.X-b, 0, all.Max.X, all.Max.Y), edge)
 	left := f.px(pad)
 
 	text(img, f.title, left, k.titleY, k.title, colTitle)
+	text(img, f.body, k.notePos.X, k.notePos.Y, k.note, colBody)
 	for i, line := range k.body {
 		text(img, f.body, left, k.bodyY+i*lineHeight(f.body), line, colBody)
-	}
-	if k.c.Bar != nil {
-		k.drawBar(img)
 	}
 	for i, h := range k.Hits {
 		if h.Action == ActionClose {
@@ -273,22 +309,15 @@ func (k *Card) Draw(hover int) *image.RGBA {
 	return img
 }
 
-func (k *Card) drawBar(img *image.RGBA) {
-	bar := k.c.Bar
-	fill(img, k.bar, colTrack)
-	if bar.Known {
-		done := k.bar
-		done.Max.X = done.Min.X + int(float64(k.bar.Dx())*min(max(bar.Fraction, 0), 1)+0.5)
-		fill(img, done, k.c.Accent)
-	} else {
-		// Work with no known end shows as blocks along the whole track.
-		step := k.bar.Dy() * 2
-		for x := k.bar.Min.X; x < k.bar.Max.X; x += step * 2 {
-			fill(img, image.Rect(x, k.bar.Min.Y, min(x+step, k.bar.Max.X), k.bar.Max.Y), k.c.Accent)
-		}
+// drawStrip paints work with no known end: blocks along the bottom edge.
+func (k *Card) drawStrip(img *image.RGBA, a uint8) {
+	if k.strip.Empty() {
+		return
 	}
-	if bar.Text != "" {
-		text(img, k.f.body, k.barText.X, k.barText.Y, bar.Text, colBody)
+	fill(img, k.strip, faint(colTrack, a))
+	step := k.strip.Dy() * 2
+	for x := k.strip.Min.X; x < k.strip.Max.X; x += step * 2 {
+		fill(img, image.Rect(x, k.strip.Min.Y, min(x+step, k.strip.Max.X), k.strip.Max.Y), faint(k.c.Accent, a))
 	}
 }
 

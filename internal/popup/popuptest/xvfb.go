@@ -48,7 +48,32 @@ func Start(t *testing.T) *User {
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
 	require.NoError(t, xtest.Init(conn))
-	return &User{t: t, Conn: conn, Root: xproto.Setup(conn).DefaultScreen(conn).Root}
+	u := &User{t: t, Conn: conn, Root: xproto.Setup(conn).DefaultScreen(conn).Root}
+	t.Cleanup(func() { u.Ctrl(false) })
+	return u
+}
+
+// keysymControlL is the keysym of the left Ctrl key.
+const keysymControlL = 0xffe3
+
+// Ctrl presses the left Ctrl key, or lets it go.
+func (u *User) Ctrl(down bool) {
+	setup := xproto.Setup(u.Conn)
+	keys, err := xproto.GetKeyboardMapping(u.Conn, setup.MinKeycode, byte(setup.MaxKeycode-setup.MinKeycode+1)).Reply()
+	require.NoError(u.t, err)
+	code := -1
+	for i, sym := range keys.Keysyms {
+		if sym == keysymControlL {
+			code = int(setup.MinKeycode) + i/int(keys.KeysymsPerKeycode)
+			break
+		}
+	}
+	require.GreaterOrEqual(u.t, code, 0, "the X server has no left Ctrl key")
+	kind := byte(xproto.KeyRelease)
+	if down {
+		kind = xproto.KeyPress
+	}
+	require.NoError(u.t, xtest.FakeInputChecked(u.Conn, kind, byte(code), 0, u.Root, 0, 0, 0).Check())
 }
 
 // Move puts the pointer at p, in screen coordinates.
