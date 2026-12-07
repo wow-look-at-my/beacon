@@ -109,6 +109,23 @@ tests:
 			- "emit/event/backup acked"
 			- "emit/event/backup resolved"
 
+	- desc: brew upgrade restarts the daemon in place, and a broken build does not replace it
+	  cmd: 'bash {inputs.upgrade.sh} "${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon"'
+	  inputs:
+		copy:
+			upgrade.sh: fixtures/upgrade.sh
+	  exit: 0
+	  outputs:
+		stdout:
+			- "broken build: beacon/upgrade/binary firing"
+			- "after the broken build the daemon still runs"
+			- "the same process runs: pid "
+			- "watch over TCP did not drop"
+			- "daemon starts in the log: 2"
+			- "emit/event/kept firing"
+			- "beacon/upgrade/binary resolved"
+			- "watch saw the new alert"
+
 	- desc: ask prints the pick, reports no answer, and a signal withdraws it
 	  cmd: 'bash {inputs.ask.sh} "${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon"'
 	  inputs:

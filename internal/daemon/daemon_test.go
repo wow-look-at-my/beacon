@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/wow-look-at-my/beacon/internal/alert"
 	"github.com/wow-look-at-my/beacon/internal/client"
+	"github.com/wow-look-at-my/beacon/internal/server"
 )
 
 type fixture struct {
@@ -24,6 +25,7 @@ type fixture struct {
 	cfg    string
 	addr   string
 	token  string
+	d      *Daemon
 	cancel context.CancelFunc
 	done   chan error
 }
@@ -51,6 +53,7 @@ func start(t *testing.T, monitor string) *fixture {
 func (f *fixture) run(t *testing.T) {
 	d, err := New(Options{ConfigPath: f.cfg, StatePath: filepath.Join(f.dir, "state", "s.db"), IPCName: f.sock, Listen: f.addr, Token: f.token, Tick: 20 * time.Millisecond})
 	require.NoError(t, err)
+	f.d = d
 	ctx, cancel := context.WithCancel(context.Background())
 	f.cancel = cancel
 	f.done = make(chan error, 1)
@@ -71,6 +74,12 @@ func (f *fixture) stop() {
 
 func (f *fixture) local(t *testing.T) *client.Client {
 	c, err := client.New("ipc:"+f.sock, "")
+	require.NoError(t, err)
+	return c
+}
+
+func (f *fixture) remote(t *testing.T) *client.Client {
+	c, err := client.New("http://"+f.addr, f.token)
 	require.NoError(t, err)
 	return c
 }
@@ -202,6 +211,47 @@ func TestChecksReloadAndRestart(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, st.Alerts, 1, "state survives a restart")
 	assert.Equal(t, alert.Resolved, st.Alerts[0].State)
+}
+
+// next reads the next event name, or fails the test.
+func next(t *testing.T, names <-chan string) string {
+	t.Helper()
+	select {
+	case n := <-names:
+		return n
+	case <-time.After(10 * time.Second):
+		require.FailNow(t, "no event came")
+		return ""
+	}
+}
+
+// The exec of a real upgrade is in dats/fixtures/upgrade.sh. Here a second
+// daemon on the same names takes the place of the exec.
+func TestEventsFollowARestartInPlace(t *testing.T) {
+	f := start(t, "")
+	for _, c := range []*client.Client{f.local(t), f.remote(t)} {
+		t.Run(c.Name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			names := make(chan string, 64)
+			ended := make(chan error, 1)
+			go func() { ended <- c.Events(ctx, func(n string, _ []byte) { names <- n }) }()
+			require.Equal(t, "snapshot", next(t, names))
+
+			f.d.Hub.Close(server.Message{Name: server.EventRestart})
+			f.stop()
+			f.run(t)
+			require.Equal(t, "snapshot", next(t, names), "the stream opens again on the new daemon")
+			_, err := c.Emit(ctx, alert.EmitSpec{Key: "after", Title: "after the restart", Severity: alert.Banner})
+			require.NoError(t, err)
+			assert.Equal(t, string(alert.EvNotify), next(t, names))
+			select {
+			case err := <-ended:
+				require.FailNow(t, "Events returned at a restart in place", "%v", err)
+			default:
+			}
+		})
+	}
 }
 
 func TestSecondDaemonRefused(t *testing.T) {

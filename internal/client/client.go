@@ -247,9 +247,48 @@ func (c *Client) Reload(ctx context.Context) error {
 	return c.do(ctx, http.MethodPost, "/v1/reload", struct{}{}, nil)
 }
 
+// RestartWait is how long Events follows a daemon that restarts in place.
+const RestartWait = 15 * time.Second
+
+// restartPoll is the fixed wait between attempts to reach a daemon that restarts.
+const restartPoll = 100 * time.Millisecond
+
 // Events reads the event stream until ctx ends or the connection drops. fn
-// gets each SSE event name and its JSON data.
+// gets each SSE event name and its JSON data. A daemon that restarts in
+// place sends server.EventRestart and ends the stream. Events then opens the
+// stream on the new process, whose snapshot goes to fn, and does not return.
 func (c *Client) Events(ctx context.Context, fn func(name string, data []byte)) error {
+	restart := false
+	connected := false
+	follow := func(name string, data []byte) {
+		connected = true
+		if name == server.EventRestart {
+			restart = true
+			return
+		}
+		fn(name, data)
+	}
+	err := c.stream(ctx, follow)
+	for restart && ctx.Err() == nil {
+		slog.Info("the daemon restarts in place; following it", "daemon", c.Name)
+		restart = false
+		deadline := time.Now().Add(RestartWait)
+		for {
+			connected = false
+			err = c.stream(ctx, follow)
+			if connected || ctx.Err() != nil || time.Now().After(deadline) {
+				break
+			}
+			select {
+			case <-ctx.Done():
+			case <-time.After(restartPoll):
+			}
+		}
+	}
+	return err
+}
+
+func (c *Client) stream(ctx context.Context, fn func(name string, data []byte)) error {
 	resp, err := c.request(ctx, http.MethodGet, "/v1/events", nil)
 	if err != nil {
 		return err

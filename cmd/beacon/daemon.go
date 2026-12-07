@@ -5,10 +5,13 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/wow-look-at-my/beacon/internal/daemon"
+	"github.com/wow-look-at-my/beacon/internal/install"
 	"github.com/wow-look-at-my/beacon/internal/paths"
 )
 
@@ -19,6 +22,9 @@ var daemonFlags struct {
 	listen  string
 	tlsCert string
 	tlsKey  string
+
+	preflight   bool
+	upgradePoll time.Duration
 }
 
 var daemonCmd = &cobra.Command{
@@ -34,11 +40,27 @@ on first use; print it with 'beacon token'). Use --tls-cert and --tls-key, or
 a private network such as WireGuard or Tailscale, for traffic that leaves
 the machine.
 
-SIGHUP reloads the monitor file.`,
+SIGHUP reloads the monitor file.
+
+The daemon follows its own binary. When a new one is in place, as after
+'brew upgrade', the daemon checks that it starts and restarts on it in
+place: the same PID, the same state, and the TCP socket stays open. Trays
+and 'beacon watch' follow it with no gap.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		f := daemonFlags
-		opts := daemon.Options{ConfigPath: f.config, StatePath: f.state, IPCName: f.ipcName, Listen: f.listen, TLSCert: f.tlsCert, TLSKey: f.tlsKey}
+		if f.preflight {
+			// The daemon runs this before it restarts on this binary.
+			return daemon.CheckTLS(f.tlsCert, f.tlsKey)
+		}
+		opts := daemon.Options{ConfigPath: f.config, StatePath: f.state, IPCName: f.ipcName, Listen: f.listen, TLSCert: f.tlsCert, TLSKey: f.tlsKey, UpgradePoll: f.upgradePoll}
+		if running, err := os.Executable(); err != nil {
+			slog.Error("cannot find the running binary; an upgrade needs a restart of the daemon", "err", err)
+		} else if exe, err := install.StableExe(running, os.Args[0]); err != nil {
+			slog.Error("cannot resolve the binary path; an upgrade needs a restart of the daemon", "binary", running, "err", err)
+		} else {
+			opts.Exe, opts.Running, opts.Args = exe, running, os.Args[1:]
+		}
 		if f.listen != "" {
 			tf := conn.tokenFile
 			if tf == "" {
@@ -80,5 +102,9 @@ func init() {
 	fl.StringVar(&daemonFlags.listen, "listen", "", "also serve over TCP at this address, such as :7777")
 	fl.StringVar(&daemonFlags.tlsCert, "tls-cert", "", "TLS certificate for --listen")
 	fl.StringVar(&daemonFlags.tlsKey, "tls-key", "", "TLS key for --listen")
+	fl.BoolVar(&daemonFlags.preflight, strings.TrimPrefix(daemon.PreflightFlag, "--"), false, "check the arguments and exit")
+	fl.DurationVar(&daemonFlags.upgradePoll, "upgrade-poll", daemon.UpgradePoll, "wait between two looks at the binary")
+	_ = fl.MarkHidden("preflight")
+	_ = fl.MarkHidden("upgrade-poll")
 	rootCmd.AddCommand(daemonCmd)
 }
