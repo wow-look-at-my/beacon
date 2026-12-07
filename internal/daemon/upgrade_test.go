@@ -115,6 +115,7 @@ func TestUpgradeInPlace(t *testing.T) {
 
 	remote, err := client.New("http://"+addr, "secret")
 	require.NoError(t, err)
+	require.Eventually(t, func() bool { _, err := remote.State(context.Background()); return err == nil }, 10*time.Second, 10*time.Millisecond)
 	names := make(chan string, 64)
 	streamCtx, stopStream := context.WithCancel(context.Background())
 	defer stopStream()

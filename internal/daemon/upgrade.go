@@ -183,7 +183,7 @@ func (d *Daemon) reexec(path string, servers []*http.Server, tcp net.Listener) e
 			env = append(env, ListenFDEnv+"="+strconv.Itoa(fd))
 		}
 	}
-	d.Hub.Close(server.Message{Name: server.EventRestart})
+	d.endStreams()
 	ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
 	for _, s := range servers {
 		if err := s.Shutdown(ctx); err != nil {
@@ -198,6 +198,18 @@ func (d *Daemon) reexec(path string, servers []*http.Server, tcp net.Listener) e
 	}
 	argv := append([]string{"/bin/sh", path}, d.opts.Args...)
 	return fmt.Errorf("exec %s: %w", path, d.execve("/bin/sh", argv, env))
+}
+
+// endStreams closes the listeners, then ends every event stream with
+// server.EventRestart.
+func (d *Daemon) endStreams() {
+	d.mu.Lock()
+	ls := d.listeners
+	d.mu.Unlock()
+	for _, l := range ls {
+		l.Close()
+	}
+	d.Hub.Close(server.Message{Name: server.EventRestart})
 }
 
 // inheritable returns a copy of the listener's descriptor that an exec keeps

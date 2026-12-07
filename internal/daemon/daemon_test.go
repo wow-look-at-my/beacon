@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/wow-look-at-my/beacon/internal/alert"
 	"github.com/wow-look-at-my/beacon/internal/client"
-	"github.com/wow-look-at-my/beacon/internal/server"
 )
 
 type fixture struct {
@@ -240,7 +239,7 @@ func TestEventsFollowARestartInPlace(t *testing.T) {
 		go func() { ended <- c.Events(ctx, func(n string, _ []byte) { names <- n }) }()
 		require.True(t, saw(names, "snapshot", 10*time.Second))
 
-		f.d.Hub.Close(server.Message{Name: server.EventRestart})
+		f.d.endStreams()
 		f.stop()
 		f.run(t)
 		// A snapshot can come from the daemon as it stops.

@@ -57,6 +57,8 @@ type Daemon struct {
 
 	mu  sync.Mutex
 	cfg *config.Config
+	// listeners are the listeners that Run serves.
+	listeners []net.Listener
 
 	// watch is nil when the daemon does not follow its binary.
 	watch *binaryWatch
@@ -228,6 +230,12 @@ func (d *Daemon) Run(ctx context.Context) error {
 		}
 		slog.Info("listening", "url", scheme+"://"+tl.Addr().String(), "auth", "bearer token")
 	}
+	d.mu.Lock()
+	d.listeners = []net.Listener{ul}
+	if tl != nil {
+		d.listeners = append(d.listeners, tl)
+	}
+	d.mu.Unlock()
 
 	upgraded := make(chan string, 1)
 	if d.watch != nil {
