@@ -33,7 +33,7 @@ cp "$B" "$p/Cellar/beacon/1.0/bin/beacon"
 link 1.0
 /bin/sh "$p/bin/beacon" daemon --listen "127.0.0.1:$port" --upgrade-poll 100ms 2>"$d/daemon.log" &
 pid=$!
-trap 'kill $pid ${wpid:-} ${lpid:-} 2>/dev/null; wait $pid 2>/dev/null || true; cat "$d/daemon.log" >&2' EXIT
+trap 'kill $pid ${wpid:-} ${lpid:-} 2>/dev/null; wait $pid 2>/dev/null || true; cat "$d/daemon.log" >&2; for w in watch local; do echo "== $w watch" >&2; cat "$d/$w.out" >&2 2>/dev/null || true; done' EXIT
 
 "$B" emit --key kept --severity badge "kept across the upgrade"
 tok=$("$B" token)
