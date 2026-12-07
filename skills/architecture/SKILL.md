@@ -72,7 +72,12 @@ beacon ships as one Actually Portable Executable, built with `GOOS=cosmo` and no
 ## Cards (`internal/popup`)
 
 - **A card is one override-redirect X11 window of exactly its own size.** No window manager adds a frame, a shadow margin or focus. A click one pixel beside a card reaches the window under it. Keep it so: no shaped or transparent margin, no toolkit.
-- **`card.go` is pure.** `Layout` places a `Content` (title, body, bar, buttons) and lists every hit rectangle. `Draw` paints it into an `image.RGBA`. Add a part there, and test it with no X server.
+- **`card.go` is pure.** `Layout` places a `Content` (title, note, body, bar, buttons), closed or open, and lists every hit rectangle. `Draw` paints it into an `image.RGBA`. Add a part there, and test it with no X server.
+- **A card is closed until Ctrl is down with the pointer on it.** A closed card is the title row alone, with a faint back (ARGB visual, premultiplied pixels) and an empty Shape input region, so a click goes through it. No event reaches a closed card, so `Display.poll` reads the pointer on a ticker and opens or closes one card. The open card grows over the cards under it. They do not move.
+- **Progress is the back of the card.** The done part takes a mix of the accent color. Work with no known end shows blocks along the bottom edge.
+- **Without a compositor the cards are solid.** `xserver` looks for the `_NET_WM_CM_Sn` owner again and again, and the cards go faint when one starts.
+- `notify/own.go` moves a body part that ends in ` left` to the note of work that runs, and gives no button for the link. A click on the card opens it.
+- The design is in `design/card/`: a Claude design canvas, one `.dc.html` per board.
 - **`x11.go` talks to the X server through `github.com/jezek/xgb`, pure Go.** It stacks the cards down from the top right corner of the primary monitor, inside `_NET_WORKAREA`. A card with no room stays unmapped until one above it goes.
 - **A card redraws in place.** The tray sends each change of an alert that is on screen to a notifier that is a `notify.Updater`. That is how a progress bar moves.
 - **Scale** comes from `BEACON_SCALE`, else from `Xft.dpi`. The fonts are the Go fonts, compiled in.
