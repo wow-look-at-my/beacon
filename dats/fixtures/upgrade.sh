@@ -46,8 +46,13 @@ mkdir -p "$p/Cellar/beacon/1.5/bin"
 printf '#!/bin/sh\necho "this build is broken" >&2\nexit 3\n' >"$p/Cellar/beacon/1.5/bin/beacon"
 chmod +x "$p/Cellar/beacon/1.5/bin/beacon"
 link 1.5
+# alerts prints each alert as its ID and state.
+alerts() {
+	"$B" list --all | awk 'NR > 1 { print $1, $2 }'
+}
 wait_for 20 grep -q "the new binary does not start" "$d/daemon.log"
-echo "broken build: $("$B" list | grep -o 'beacon/upgrade/binary firing')"
+wait_for 20 sh -c "'$B' list | grep -q beacon/upgrade/binary"
+echo "broken build: $(alerts | grep beacon/upgrade)"
 kill -0 $pid && echo "after the broken build the daemon still runs"
 
 mkdir -p "$p/Cellar/beacon/2.0/bin"
@@ -60,7 +65,7 @@ wait_for 20 test "$(grep -c snapshot "$d/watch.out")" -ge 2
 kill -0 $pid && echo "the same process runs: pid $pid"
 kill -0 $wpid && echo "watch over TCP did not drop"
 echo "daemon starts in the log: $(grep -c 'config loaded' "$d/daemon.log")"
-"$B" list --all
+alerts
 "$B" "${remote[@]}" emit --key after --severity badge "after the upgrade"
 wait_for 20 grep -q "emit/event/after" "$d/watch.out"
 echo "watch saw the new alert"
