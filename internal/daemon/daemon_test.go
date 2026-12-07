@@ -213,18 +213,17 @@ func TestChecksReloadAndRestart(t *testing.T) {
 	assert.Equal(t, alert.Resolved, st.Alerts[0].State)
 }
 
-// await reads event names until want comes, or fails the test.
-func await(t *testing.T, names <-chan string, want string) {
-	t.Helper()
-	timeout := time.After(10 * time.Second)
+// saw reads event names until want comes. It reports false after wait.
+func saw(names <-chan string, want string, wait time.Duration) bool {
+	timeout := time.After(wait)
 	for {
 		select {
 		case n := <-names:
 			if n == want {
-				return
+				return true
 			}
 		case <-timeout:
-			require.FailNow(t, "no "+want+" event came")
+			return false
 		}
 	}
 }
@@ -234,20 +233,24 @@ func await(t *testing.T, names <-chan string, want string) {
 // cleanup on t, so this test has no subtests.
 func TestEventsFollowARestartInPlace(t *testing.T) {
 	f := start(t, "")
-	for _, c := range []*client.Client{f.local(t), f.remote(t)} {
+	for i, c := range []*client.Client{f.local(t), f.remote(t)} {
 		ctx, cancel := context.WithCancel(context.Background())
-		names := make(chan string, 64)
+		names := make(chan string, 256)
 		ended := make(chan error, 1)
 		go func() { ended <- c.Events(ctx, func(n string, _ []byte) { names <- n }) }()
-		await(t, names, "snapshot")
+		require.True(t, saw(names, "snapshot", 10*time.Second))
 
 		f.d.Hub.Close(server.Message{Name: server.EventRestart})
 		f.stop()
 		f.run(t)
-		await(t, names, "snapshot")
-		_, err := c.Emit(ctx, alert.EmitSpec{Key: "after-" + c.Name, Title: "after the restart", Severity: alert.Banner})
-		require.NoError(t, err)
-		await(t, names, string(alert.EvNotify))
+		// A snapshot can come from the daemon as it stops.
+		followed := false
+		for n := 0; n < 50 && !followed; n++ {
+			_, err := c.Emit(ctx, alert.EmitSpec{Key: fmt.Sprintf("after-%d-%d", i, n), Title: "after the restart", Severity: alert.Banner})
+			require.NoError(t, err)
+			followed = saw(names, string(alert.EvNotify), 200*time.Millisecond)
+		}
+		require.True(t, followed, "%s: the stream did not reach the new daemon", c.Name)
 		select {
 		case err := <-ended:
 			require.FailNow(t, "Events returned at a restart in place", "%s: %v", c.Name, err)
