@@ -14,11 +14,13 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/wow-look-at-my/beacon/internal/alert"
 	"github.com/wow-look-at-my/beacon/internal/config"
 	"github.com/wow-look-at-my/beacon/internal/runner"
+	"github.com/wow-look-at-my/beacon/internal/selfupdate"
 	"github.com/wow-look-at-my/beacon/internal/server"
 	"github.com/wow-look-at-my/beacon/internal/store"
 	ipc "github.com/wow-look-at-my/go-ipc"
@@ -36,6 +38,12 @@ type Options struct {
 	TLSCert string
 	TLSKey  string
 	Tick    time.Duration
+	// Watch follows the binary that starts the daemon, such as the Homebrew link.
+	Watch *selfupdate.Watcher
+	// Args are the arguments after the program name. The restart uses them.
+	Args []string
+	// UpgradePoll is the wait between looks at the binary.
+	UpgradePoll time.Duration
 }
 
 // Daemon is a running daemon.
@@ -48,6 +56,11 @@ type Daemon struct {
 
 	mu  sync.Mutex
 	cfg *config.Config
+	// listeners are the listeners that Run serves.
+	listeners []net.Listener
+
+	// execve replaces the process. It is syscall.Exec outside tests.
+	execve func(argv0 string, argv, envv []string) error
 }
 
 // New opens the state and builds the parts. It starts nothing.
@@ -55,11 +68,14 @@ func New(opts Options) (*Daemon, error) {
 	if opts.Tick <= 0 {
 		opts.Tick = 5 * time.Second
 	}
+	if opts.UpgradePoll <= 0 {
+		opts.UpgradePoll = selfupdate.Poll
+	}
 	if opts.Listen != "" && opts.Token == "" {
 		return nil, errors.New("a TCP listener needs a token")
 	}
-	if (opts.TLSCert == "") != (opts.TLSKey == "") {
-		return nil, errors.New("--tls-cert and --tls-key go together")
+	if err := CheckTLS(opts.TLSCert, opts.TLSKey); err != nil {
+		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Dir(opts.StatePath), 0o700); err != nil {
 		return nil, err
@@ -68,7 +84,7 @@ func New(opts Options) (*Daemon, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Daemon{opts: opts, Store: st, Hub: server.NewHub()}
+	d := &Daemon{opts: opts, Store: st, Hub: server.NewHub(), execve: syscall.Exec}
 	d.Eng = alert.New(d.sink, nil)
 	saved, err := st.Alerts()
 	if err != nil {
@@ -84,6 +100,15 @@ func New(opts Options) (*Daemon, error) {
 	d.Eng.Pause(paused, time.Now())
 	d.Runner = runner.New(d.Eng, time.Now)
 	return d, nil
+}
+
+// CheckTLS reports a certificate without its key, or a key without its
+// certificate.
+func CheckTLS(cert, key string) error {
+	if (cert == "") != (key == "") {
+		return errors.New("--tls-cert and --tls-key go together")
+	}
+	return nil
 }
 
 // sink persists each event and sends it to every client. A failed write is
@@ -137,11 +162,21 @@ func ListenLocal(name string) (net.Listener, error) {
 
 // Run serves until ctx ends.
 func (d *Daemon) Run(ctx context.Context) error {
+	inherited := inheritedListener()
+	if inherited != nil && d.opts.Listen == "" {
+		inherited.Close()
+		inherited = nil
+	}
 	if err := d.Reload(); err != nil {
+		if inherited != nil {
+			inherited.Close()
+		}
 		return err
 	}
 	defer d.Runner.Stop()
 	defer d.Store.Close()
+	// This process runs the binary that is in place now.
+	d.resolveUpgradeAlert()
 
 	srv := d.Server()
 	errc := make(chan error, 2)
@@ -149,6 +184,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 
 	ul, err := ListenLocal(d.opts.IPCName)
 	if err != nil {
+		if inherited != nil {
+			inherited.Close()
+		}
 		return err
 	}
 	us := &http.Server{Handler: srv.Handler(""), ReadHeaderTimeout: 10 * time.Second}
@@ -156,11 +194,14 @@ func (d *Daemon) Run(ctx context.Context) error {
 	go func() { errc <- us.Serve(ul) }()
 	slog.Info("listening", "ipc", d.opts.IPCName)
 
+	var tl net.Listener
 	if d.opts.Listen != "" {
-		tl, err := net.Listen("tcp", d.opts.Listen)
-		if err != nil {
-			us.Close()
-			return err
+		tl = inherited
+		if tl == nil {
+			if tl, err = net.Listen("tcp", d.opts.Listen); err != nil {
+				us.Close()
+				return err
+			}
 		}
 		ts := &http.Server{Handler: srv.Handler(d.opts.Token), ReadHeaderTimeout: 10 * time.Second}
 		servers = append(servers, ts)
@@ -176,6 +217,19 @@ func (d *Daemon) Run(ctx context.Context) error {
 			scheme = "https"
 		}
 		slog.Info("listening", "url", scheme+"://"+tl.Addr().String(), "auth", "bearer token")
+	}
+	d.mu.Lock()
+	d.listeners = []net.Listener{ul}
+	if tl != nil {
+		d.listeners = append(d.listeners, tl)
+	}
+	d.mu.Unlock()
+
+	upgraded := make(chan string, 1)
+	if d.opts.Watch != nil {
+		watchCtx, stopWatch := context.WithCancel(ctx)
+		defer stopWatch()
+		go d.watchBinary(watchCtx, d.opts.Watch, d.opts.UpgradePoll, upgraded)
 	}
 
 	tick := time.NewTicker(d.opts.Tick)
@@ -193,6 +247,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 			return fmt.Errorf("server stopped: %w", err)
 		case now := <-tick.C:
 			d.Eng.Tick(now)
+		case path := <-upgraded:
+			return d.reexec(path, servers, tl)
 		}
 	}
 }

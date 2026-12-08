@@ -36,7 +36,7 @@ tray menu / CLI ──HTTP (ack, silence, pause, ...)──> server
 - **An answer resolves the alert.** A pushed alert can carry choices. A pick sets `Answer` and resolves, so the `resolve` event carries the answer and each tray retracts. `beacon ask` waits for that event.
 - **Work that runs is an alert with `Progress`.** A push with no title moves the progress of a live alert and keeps the rest. That update has the note `progress`. The store writes no history row for it. A tray lists such an alert apart from the others and does not count it as firing.
 - **A pop that a mute holds back stays due.** `NotifiedAt` stays zero until a pop goes out, and `Tick` sends it when the mute ends.
-- **A tray reconnect re-pops unseen pages.** The snapshot replaces the tray state. A firing, unsilenced page that this process has not shown pops again.
+- **A tray reconnect re-pops unseen pages.** The snapshot replaces the tray state. A firing, unsilenced page that this process has not shown pops again. So does an alert whose `NotifiedAt` is later than any pop the tray read, as a banner sent while the daemon restarts.
 - **No silent degradation.** A lost daemon shows a ring icon with `!`. A missing StatusNotifierItem host is logged and shown as a notification. A failed tray action pops a notification.
 - **Retries are fixed-interval and endless.** The tray reconnects every 2s. A stream restarts every 5s.
 
@@ -110,6 +110,10 @@ The kernel cannot exec an APE directly, so `install` writes `/bin/sh <path> ...`
 
 - **The path.** `install.StableExe` picks the path that goes into each entry. For a binary in a Homebrew Cellar that is the link that leads to it: the invoked path, `<prefix>/bin`, or `<prefix>/opt/<formula>`. A Cellar path names one version and goes away on an upgrade.
 - **The PATH.** The unit and the LaunchAgents set PATH: the directory of that path, then the PATH of the installing shell, then the system defaults. A check command inherits it from the daemon.
+- **The upgrade in place** (`internal/selfupdate`). The daemon and the tray watch `install.StableExe` of their own binary. A new file there gets a probe: `/bin/sh <path> <the same args> --preflight`. Keep `--preflight` on both commands in every later version. An old process runs it on the new binary.
+- **The daemon's restart** (`internal/daemon/upgrade.go`). It stops its sources and dups the TCP listener into `BEACON_LISTEN_FD`. It closes the listeners, then the hub with a `restart` event. It shuts the servers down, closes the store and execs `/bin/sh <path> <args>`. The PID stays, so systemd and launchd see nothing. A failed probe raises `beacon/upgrade/binary`.
+- **The tray's restart** (`internal/tray/upgrade.go`). It retracts its notifications and passes their IDs in `BEACON_TRAY_HANDOFF`. The new tray shows them again at its first snapshot. The exec closes the X11 and D-Bus connections. The lock comes free.
+- **Clients follow a restart.** `client.Events` reads a `restart` event, opens the stream again on the new process for up to `RestartWait`, and hands its snapshot on. A tray, `ask` and `watch` see no drop.
 - **The restart.** On Linux, `install` restarts the unit and spawns `beacon tray --replace`. `tray.Take` finds the tray that holds the lock in `/proc/locks`, sends it SIGTERM and waits for the lock. On macOS, `launchctl` restarts both agents.
 
 CI runs the same suite on `ubuntu-latest` and `macos-latest`. A test for one host skips on the other.

@@ -14,6 +14,9 @@ type Message struct {
 	Data any
 }
 
+// EventRestart is the last event of a daemon that restarts in place.
+const EventRestart = "restart"
+
 // subscriberBuffer is how many messages a slow client may fall behind before the hub drops it.
 const subscriberBuffer = 256
 
@@ -21,18 +24,42 @@ const subscriberBuffer = 256
 type Hub struct {
 	mu   sync.Mutex
 	subs set.Set[chan Message]
+	// last is the message of Close. A hub with one takes no new clients.
+	last *Message
 }
 
 // NewHub makes an empty hub.
 func NewHub() *Hub { return &Hub{subs: set.New[chan Message]()} }
 
-// Subscribe adds a client. The channel closes when the hub drops it.
+// Subscribe adds a client. The channel closes when the hub drops it. A
+// closed hub gives a channel that holds only the last message.
 func (h *Hub) Subscribe() chan Message {
 	ch := make(chan Message, subscriberBuffer)
 	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.last != nil {
+		ch <- *h.last
+		close(ch)
+		return ch
+	}
 	h.subs.Add(ch)
-	h.mu.Unlock()
 	return ch
+}
+
+// Close sends last to every client, then closes every channel. Each event
+// stream then ends after it writes last.
+func (h *Hub) Close(last Message) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.last = &last
+	for ch := range h.subs.All() {
+		select {
+		case ch <- last:
+		default:
+		}
+		close(ch)
+	}
+	h.subs = set.New[chan Message]()
 }
 
 // Unsubscribe removes a client.

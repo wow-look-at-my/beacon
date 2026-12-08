@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/wow-look-at-my/beacon/internal/alert"
 	"github.com/wow-look-at-my/beacon/internal/notify"
 	"github.com/wow-look-at-my/beacon/internal/paths"
+	"github.com/wow-look-at-my/beacon/internal/selfupdate"
 	"github.com/wow-look-at-my/beacon/internal/tray"
 )
 
@@ -33,9 +35,18 @@ extension. On macOS the icon is a native menu bar item.
 itself, in the top right corner of an X display: each card is one window
 of exactly its own size, with a bar for work that runs and a button for
 each choice. "system" is the notifications of the desktop. "auto" is own
-on Linux when an X display answers, and system elsewhere.`,
+on Linux when an X display answers, and system elsewhere.
+
+The tray follows its own binary. When a new one is in place, as after
+'brew upgrade', the tray checks that it starts and restarts on it in
+place. The notifications on screen close and show again.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
+		if trayPreflight {
+			// The tray runs this before it restarts on this binary.
+			return nil
+		}
+		handoff, resumed := tray.TakeHandoff()
 		lock := tray.Lock
 		if trayReplace {
 			lock = func(path string) (func(), error) { return tray.Take(path, replaceWait) }
@@ -69,15 +80,33 @@ on Linux when an X display answers, and system elsewhere.`,
 			<-ctx.Done()
 			tray.Quit()
 		}()
+		w, err := selfupdate.Self()
+		if err != nil {
+			slog.Error("the tray cannot follow its binary; an upgrade needs a restart of the tray", "err", err)
+		}
 		return tray.RunUI(func(ui tray.UI) {
-			tray.New(c, n, ui, tray.Quit).Run(ctx)
+			t := tray.New(c, n, ui, tray.Quit)
+			if resumed {
+				t.Resume(handoff)
+			}
+			if w != nil {
+				go func() {
+					if err := t.FollowBinary(ctx, w, trayUpgradePoll, os.Args[1:], syscall.Exec); err != nil {
+						slog.Error("the tray cannot restart on the new binary; it keeps the version that runs", "err", err)
+						_ = n.Show(alert.Alert{ID: "beacon/tray/exec", Title: "beacon: the tray cannot restart on the new binary", Body: err.Error(), Severity: alert.Banner})
+					}
+				}()
+			}
+			t.Run(ctx)
 		})
 	},
 }
 
 var (
-	trayNotifier string
-	trayReplace  bool
+	trayNotifier    string
+	trayReplace     bool
+	trayPreflight   bool
+	trayUpgradePoll time.Duration
 )
 
 // replaceWait is how long --replace waits for the running tray to stop.
@@ -86,5 +115,9 @@ const replaceWait = 10 * time.Second
 func init() {
 	trayCmd.Flags().BoolVar(&trayReplace, "replace", false, "stop a tray that already runs and take its place")
 	trayCmd.Flags().StringVar(&trayNotifier, "notifier", "", "how an alert shows: auto, own or system (env BEACON_NOTIFIER; default auto)")
+	trayCmd.Flags().BoolVar(&trayPreflight, strings.TrimPrefix(selfupdate.PreflightFlag, "--"), false, "check the arguments and exit")
+	trayCmd.Flags().DurationVar(&trayUpgradePoll, "upgrade-poll", selfupdate.Poll, "wait between two looks at the binary")
+	_ = trayCmd.Flags().MarkHidden("preflight")
+	_ = trayCmd.Flags().MarkHidden("upgrade-poll")
 	rootCmd.AddCommand(trayCmd)
 }

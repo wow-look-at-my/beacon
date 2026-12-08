@@ -204,6 +204,21 @@ func TestChecksReloadAndRestart(t *testing.T) {
 	assert.Equal(t, alert.Resolved, st.Alerts[0].State)
 }
 
+// saw reads event names until want comes. It reports false after wait.
+func saw(names <-chan string, want string, wait time.Duration) bool {
+	timeout := time.After(wait)
+	for {
+		select {
+		case n := <-names:
+			if n == want {
+				return true
+			}
+		case <-timeout:
+			return false
+		}
+	}
+}
+
 func TestSecondDaemonRefused(t *testing.T) {
 	f := start(t, "")
 	_, err := ListenLocal(f.sock)

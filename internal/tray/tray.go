@@ -57,6 +57,11 @@ type Tray struct {
 	connected bool
 	shown     map[string]bool
 	lastView  string
+	// lastPop is the latest NotifiedAt that this tray read.
+	lastPop time.Time
+	synced  bool
+	// reshow are the alerts whose notifications the tray that this replaced had on screen.
+	reshow map[string]bool
 }
 
 // New makes a tray. onQuit runs when the user picks Quit.
@@ -177,7 +182,9 @@ func (t *Tray) handle(name string, data []byte) {
 
 // snapshot replaces the state after a (re)connect. An alert that stays up and
 // is still firing and unseen pops again, because this process may have missed
-// it. A notification for an alert that is no longer firing goes away.
+// it. An alert that the daemon popped while this tray was away pops too, as
+// a banner sent while the daemon restarts in place. A notification for an
+// alert that is no longer firing goes away.
 func (t *Tray) snapshot(st server.State) {
 	now := t.now()
 	t.mu.Lock()
@@ -190,11 +197,17 @@ func (t *Tray) snapshot(st server.State) {
 	t.connErr = ""
 	var pop []alert.Alert
 	var retract []string
+	missed := func(a alert.Alert) bool { return t.synced && a.NotifiedAt.After(t.lastPop) }
 	for _, a := range st.Alerts {
-		if a.State == alert.Firing && stays(a) && !a.Silenced(now) && now.After(st.PausedUntil) && !t.shown[a.ID] {
+		if a.State == alert.Firing && (stays(a) || missed(a) || t.reshow[a.ID]) && !a.Silenced(now) && now.After(st.PausedUntil) && !t.shown[a.ID] {
 			pop = append(pop, a)
 		}
 	}
+	for _, a := range st.Alerts {
+		t.seenPop(a)
+	}
+	t.synced = true
+	t.reshow = nil
 	for id := range t.shown {
 		if a, ok := t.alerts[id]; !ok || a.State != alert.Firing || a.Silenced(now) {
 			retract = append(retract, id)
@@ -218,6 +231,7 @@ func (t *Tray) event(ev alert.Event) {
 	} else {
 		t.alerts[a.ID] = a
 	}
+	t.seenPop(a)
 	t.mu.Unlock()
 	switch {
 	case ev.Kind == alert.EvNotify:
@@ -227,6 +241,13 @@ func (t *Tray) event(ev alert.Event) {
 		t.retract(a.ID)
 	default:
 		t.redraw(a)
+	}
+}
+
+// seenPop moves lastPop up to the pop of a. The caller holds t.mu.
+func (t *Tray) seenPop(a alert.Alert) {
+	if a.NotifiedAt.After(t.lastPop) {
+		t.lastPop = a.NotifiedAt
 	}
 }
 
