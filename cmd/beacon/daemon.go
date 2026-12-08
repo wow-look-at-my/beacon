@@ -11,7 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/wow-look-at-my/beacon/internal/daemon"
-	"github.com/wow-look-at-my/beacon/internal/install"
+	"github.com/wow-look-at-my/beacon/internal/selfupdate"
 	"github.com/wow-look-at-my/beacon/internal/paths"
 )
 
@@ -54,12 +54,10 @@ and 'beacon watch' follow it with no gap.`,
 			return daemon.CheckTLS(f.tlsCert, f.tlsKey)
 		}
 		opts := daemon.Options{ConfigPath: f.config, StatePath: f.state, IPCName: f.ipcName, Listen: f.listen, TLSCert: f.tlsCert, TLSKey: f.tlsKey, UpgradePoll: f.upgradePoll}
-		if running, err := os.Executable(); err != nil {
-			slog.Error("cannot find the running binary; an upgrade needs a restart of the daemon", "err", err)
-		} else if exe, err := install.StableExe(running, os.Args[0]); err != nil {
-			slog.Error("cannot resolve the binary path; an upgrade needs a restart of the daemon", "binary", running, "err", err)
+		if w, err := selfupdate.Self(); err != nil {
+			slog.Error("the daemon cannot follow its binary; an upgrade needs a restart of the daemon", "err", err)
 		} else {
-			opts.Exe, opts.Running, opts.Args = exe, running, os.Args[1:]
+			opts.Watch, opts.Args = w, os.Args[1:]
 		}
 		if f.listen != "" {
 			tf := conn.tokenFile
@@ -102,8 +100,8 @@ func init() {
 	fl.StringVar(&daemonFlags.listen, "listen", "", "also serve over TCP at this address, such as :7777")
 	fl.StringVar(&daemonFlags.tlsCert, "tls-cert", "", "TLS certificate for --listen")
 	fl.StringVar(&daemonFlags.tlsKey, "tls-key", "", "TLS key for --listen")
-	fl.BoolVar(&daemonFlags.preflight, strings.TrimPrefix(daemon.PreflightFlag, "--"), false, "check the arguments and exit")
-	fl.DurationVar(&daemonFlags.upgradePoll, "upgrade-poll", daemon.UpgradePoll, "wait between two looks at the binary")
+	fl.BoolVar(&daemonFlags.preflight, strings.TrimPrefix(selfupdate.PreflightFlag, "--"), false, "check the arguments and exit")
+	fl.DurationVar(&daemonFlags.upgradePoll, "upgrade-poll", selfupdate.Poll, "wait between two looks at the binary")
 	_ = fl.MarkHidden("preflight")
 	_ = fl.MarkHidden("upgrade-poll")
 	rootCmd.AddCommand(daemonCmd)

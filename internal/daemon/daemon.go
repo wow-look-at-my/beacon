@@ -20,6 +20,7 @@ import (
 	"github.com/wow-look-at-my/beacon/internal/alert"
 	"github.com/wow-look-at-my/beacon/internal/config"
 	"github.com/wow-look-at-my/beacon/internal/runner"
+	"github.com/wow-look-at-my/beacon/internal/selfupdate"
 	"github.com/wow-look-at-my/beacon/internal/server"
 	"github.com/wow-look-at-my/beacon/internal/store"
 	ipc "github.com/wow-look-at-my/go-ipc"
@@ -37,13 +38,11 @@ type Options struct {
 	TLSCert string
 	TLSKey  string
 	Tick    time.Duration
-	// Exe is the path that starts the daemon, such as the Homebrew link.
-	Exe string
-	// Running is the file this process runs. It is Exe or the target of Exe.
-	Running string
+	// Watch follows the binary that starts the daemon, such as the Homebrew link.
+	Watch *selfupdate.Watcher
 	// Args are the arguments after the program name. The restart uses them.
 	Args []string
-	// UpgradePoll is the wait between looks at Exe.
+	// UpgradePoll is the wait between looks at the binary.
 	UpgradePoll time.Duration
 }
 
@@ -60,8 +59,6 @@ type Daemon struct {
 	// listeners are the listeners that Run serves.
 	listeners []net.Listener
 
-	// watch is nil when the daemon does not follow its binary.
-	watch *binaryWatch
 	// execve replaces the process. It is syscall.Exec outside tests.
 	execve func(argv0 string, argv, envv []string) error
 }
@@ -72,22 +69,13 @@ func New(opts Options) (*Daemon, error) {
 		opts.Tick = 5 * time.Second
 	}
 	if opts.UpgradePoll <= 0 {
-		opts.UpgradePoll = UpgradePoll
+		opts.UpgradePoll = selfupdate.Poll
 	}
 	if opts.Listen != "" && opts.Token == "" {
 		return nil, errors.New("a TCP listener needs a token")
 	}
 	if err := CheckTLS(opts.TLSCert, opts.TLSKey); err != nil {
 		return nil, err
-	}
-	var watch *binaryWatch
-	if opts.Exe != "" {
-		running, err := os.Stat(opts.Running)
-		if err != nil {
-			slog.Error("cannot read the running binary; an upgrade needs a restart of the daemon", "binary", opts.Running, "err", err)
-		} else {
-			watch = &binaryWatch{path: opts.Exe, running: running}
-		}
 	}
 	if err := os.MkdirAll(filepath.Dir(opts.StatePath), 0o700); err != nil {
 		return nil, err
@@ -96,7 +84,7 @@ func New(opts Options) (*Daemon, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Daemon{opts: opts, Store: st, Hub: server.NewHub(), watch: watch, execve: syscall.Exec}
+	d := &Daemon{opts: opts, Store: st, Hub: server.NewHub(), execve: syscall.Exec}
 	d.Eng = alert.New(d.sink, nil)
 	saved, err := st.Alerts()
 	if err != nil {
@@ -238,10 +226,10 @@ func (d *Daemon) Run(ctx context.Context) error {
 	d.mu.Unlock()
 
 	upgraded := make(chan string, 1)
-	if d.watch != nil {
+	if d.opts.Watch != nil {
 		watchCtx, stopWatch := context.WithCancel(ctx)
 		defer stopWatch()
-		go d.watchBinary(watchCtx, d.watch, d.opts.UpgradePoll, upgraded)
+		go d.watchBinary(watchCtx, d.opts.Watch, d.opts.UpgradePoll, upgraded)
 	}
 
 	tick := time.NewTicker(d.opts.Tick)

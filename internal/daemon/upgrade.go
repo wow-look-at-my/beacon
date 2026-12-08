@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,23 +17,12 @@ import (
 	"time"
 
 	"github.com/wow-look-at-my/beacon/internal/alert"
+	"github.com/wow-look-at-my/beacon/internal/selfupdate"
 	"github.com/wow-look-at-my/beacon/internal/server"
 )
 
-// UpgradePoll is the default wait between looks at the binary.
-const UpgradePoll = 2 * time.Second
-
-// PreflightFlag makes `beacon daemon` check its arguments and exit.
-const PreflightFlag = "--preflight"
-
 // ListenFDEnv names the descriptor of the TCP listener that the process hands to the new one.
 const ListenFDEnv = "BEACON_LISTEN_FD"
-
-// probeRetry is the wait before a binary that failed its probe gets one more.
-const probeRetry = time.Minute
-
-// probeTimeout bounds one probe.
-const probeTimeout = time.Minute
 
 // shutdownWait bounds the wait for requests in flight before the exec.
 const shutdownWait = 5 * time.Second
@@ -42,95 +30,28 @@ const shutdownWait = 5 * time.Second
 // upgradeSpec is the alert that says a new binary does not start.
 var upgradeSpec = alert.EmitSpec{Source: "beacon", Rule: "upgrade", Key: "binary"}
 
-// sameFile reports whether a and b are one file with the same size and time.
-func sameFile(a, b os.FileInfo) bool {
-	return os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
-}
-
-// look is what one look at the binary found.
-type look int
-
-const (
-	lookRunning look = iota
-	lookMissing
-	lookChanging
-	lookNew
-)
-
-// binaryWatch finds a new binary at a path. Homebrew links the new version in
-// place of the one, so the path names the new file after an upgrade.
-type binaryWatch struct {
-	path    string
-	running os.FileInfo
-	// seen is the new file of the last look.
-	seen os.FileInfo
-}
-
-func (w *binaryWatch) look() (look, os.FileInfo) {
-	cur, err := os.Stat(w.path)
-	switch {
-	case err != nil:
-		w.seen = nil
-		return lookMissing, nil
-	case sameFile(cur, w.running):
-		w.seen = nil
-		return lookRunning, cur
-	case w.seen == nil || !sameFile(cur, w.seen):
-		w.seen = cur
-		return lookChanging, cur
-	}
-	return lookNew, cur
-}
-
-// watchBinary looks at the binary every poll. It sends the path on found when
-// a new binary there passes its probe. A binary that fails its probe raises
-// the upgrade alert, and the daemon keeps the running one.
-func (d *Daemon) watchBinary(ctx context.Context, w *binaryWatch, poll time.Duration, found chan<- string) {
-	var failed os.FileInfo
-	var failedAt time.Time
-	raised, missing := false, false
-	t := time.NewTicker(poll)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		state, cur := w.look()
-		if (state == lookMissing) != missing {
-			missing = state == lookMissing
-			if missing {
-				slog.Warn("the binary is gone; the daemon follows it again once a file is there", "binary", w.path)
-			}
-		}
-		if state == lookRunning && raised {
-			raised = false
-			d.resolveUpgradeAlert()
-		}
-		if state != lookNew || (failed != nil && sameFile(cur, failed) && time.Since(failedAt) < probeRetry) {
-			continue
-		}
-		if err := d.probe(ctx, w.path); err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-			failed, failedAt, raised = cur, time.Now(), true
-			slog.Error("the new binary does not start; the daemon keeps the running one", "binary", w.path, "err", err)
+// watchBinary follows the binary. It sends the path on found when a new
+// binary there passes its probe. A binary that fails its probe raises the
+// upgrade alert, and the daemon keeps the running one.
+func (d *Daemon) watchBinary(ctx context.Context, w *selfupdate.Watcher, poll time.Duration, found chan<- string) {
+	path, ok := w.Follow(ctx, poll, d.opts.Args, selfupdate.Hooks{
+		Failed: func(err error) {
 			spec := upgradeSpec
 			spec.Severity = alert.Banner
 			spec.Title = "beacon: the new binary does not start"
-			spec.Body = fmt.Sprintf("%s: %v. The daemon keeps the version that runs.", w.path, err)
+			spec.Body = fmt.Sprintf("%s: %v. The daemon keeps the version that runs.", w.Path, err)
 			if _, err := d.Eng.Emit(spec, time.Now()); err != nil {
 				slog.Error("cannot raise the upgrade alert", "err", err)
 			}
-			continue
-		}
-		select {
-		case found <- w.path:
-		case <-ctx.Done():
-		}
+		},
+		Back: d.resolveUpgradeAlert,
+	})
+	if !ok {
 		return
+	}
+	select {
+	case found <- path:
+	case <-ctx.Done():
 	}
 }
 
@@ -141,29 +62,6 @@ func (d *Daemon) resolveUpgradeAlert() {
 	if _, err := d.Eng.Emit(spec, time.Now()); err != nil && !errors.Is(err, alert.ErrNotFound) {
 		slog.Error("cannot resolve the upgrade alert", "err", err)
 	}
-}
-
-// probe runs the binary at path with the daemon's own arguments and
-// PreflightFlag. It proves that the new binary starts and takes them.
-func (d *Daemon) probe(ctx context.Context, path string) error {
-	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
-	defer cancel()
-	args := append([]string{path}, d.opts.Args...)
-	out, err := exec.CommandContext(ctx, "/bin/sh", append(args, PreflightFlag)...).CombinedOutput()
-	if err != nil {
-		if msg := strings.TrimSpace(string(out)); msg != "" {
-			return fmt.Errorf("%w: %s", err, tailText(msg, 300))
-		}
-		return err
-	}
-	return nil
-}
-
-func tailText(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return "…" + s[len(s)-n:]
 }
 
 // reexec replaces this process with the binary at path, with the same
@@ -196,7 +94,7 @@ func (d *Daemon) reexec(path string, servers []*http.Server, tcp net.Listener) e
 	if err := d.Store.Close(); err != nil {
 		slog.Error("closing the state database", "err", err)
 	}
-	argv := append([]string{"/bin/sh", path}, d.opts.Args...)
+	argv := selfupdate.Argv(path, d.opts.Args)
 	return fmt.Errorf("exec %s: %w", path, d.execve("/bin/sh", argv, env))
 }
 
