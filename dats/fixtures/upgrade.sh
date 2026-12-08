@@ -49,6 +49,12 @@ mkdir -p "$p/Cellar/beacon/1.5/bin"
 printf '#!/bin/sh\necho "this build is broken" >&2\nexit 3\n' >"$p/Cellar/beacon/1.5/bin/beacon"
 chmod +x "$p/Cellar/beacon/1.5/bin/beacon"
 link 1.5
+# snapshots_ge succeeds when file $1 holds at least $2 snapshots. wait_for
+# runs it again on each try, so the count is fresh.
+snapshots_ge() {
+	test "$(grep -c snapshot "$1")" -ge "$2"
+}
+
 # alerts prints each alert as its ID and state.
 alerts() {
 	"$B" list --all | awk 'NR > 1 { print $1, $2 }'
@@ -63,8 +69,8 @@ cp "$B" "$p/Cellar/beacon/2.0/bin/beacon"
 link 2.0
 rm -rf "$p/Cellar/beacon/1.0" "$p/Cellar/beacon/1.5"
 wait_for 20 grep -q "restarts on it in place" "$d/daemon.log"
-wait_for 20 test "$(grep -c snapshot "$d/watch.out")" -ge 2
-wait_for 20 test "$(grep -c snapshot "$d/local.out")" -ge 2
+wait_for 20 snapshots_ge "$d/watch.out" 2
+wait_for 20 snapshots_ge "$d/local.out" 2
 
 kill -0 $pid && echo "the same process runs: pid $pid"
 kill -0 $wpid && echo "watch over TCP did not drop"

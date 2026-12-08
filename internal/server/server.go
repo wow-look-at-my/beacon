@@ -296,6 +296,8 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	defer s.Hub.Unsubscribe(ch)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
+	// A client must not send its next request on this connection.
+	w.Header().Set("Connection", "close")
 	w.WriteHeader(http.StatusOK)
 	if err := writeSSE(w, "snapshot", s.state()); err != nil {
 		return
