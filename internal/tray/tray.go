@@ -60,6 +60,8 @@ type Tray struct {
 	// lastPop is the latest NotifiedAt that this tray read.
 	lastPop time.Time
 	synced  bool
+	// reshow are the alerts whose notifications the tray that this replaced had on screen.
+	reshow map[string]bool
 }
 
 // New makes a tray. onQuit runs when the user picks Quit.
@@ -197,7 +199,7 @@ func (t *Tray) snapshot(st server.State) {
 	var retract []string
 	missed := func(a alert.Alert) bool { return t.synced && a.NotifiedAt.After(t.lastPop) }
 	for _, a := range st.Alerts {
-		if a.State == alert.Firing && (stays(a) || missed(a)) && !a.Silenced(now) && now.After(st.PausedUntil) && !t.shown[a.ID] {
+		if a.State == alert.Firing && (stays(a) || missed(a) || t.reshow[a.ID]) && !a.Silenced(now) && now.After(st.PausedUntil) && !t.shown[a.ID] {
 			pop = append(pop, a)
 		}
 	}
@@ -205,6 +207,7 @@ func (t *Tray) snapshot(st server.State) {
 		t.seenPop(a)
 	}
 	t.synced = true
+	t.reshow = nil
 	for id := range t.shown {
 		if a, ok := t.alerts[id]; !ok || a.State != alert.Firing || a.Silenced(now) {
 			retract = append(retract, id)

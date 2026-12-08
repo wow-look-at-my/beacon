@@ -22,7 +22,7 @@ On macOS the monitor file lives at `~/Library/Application Support/beacon/monitor
 
 `brew upgrade beacon` upgrades the daemon too. The daemon sees the new binary, checks that it starts, and restarts on it in place. The daemon alerts, trays and TCP clients carry on with no gap. A build that does not start raises an alert, and the old daemon keeps running. Under Homebrew `install` records the link in the prefix, so the entries stay valid across upgrades. The daemon gets the PATH of the shell that ran `install`, so a check finds `beacon` and your other tools by name.
 
-The tray keeps its version until it restarts. Run `beacon install` again to restart it on the new binary.
+The tray follows the upgrade too. It restarts on the new binary in place, and its notifications close and show again.
 
 ## Ask a question
 
