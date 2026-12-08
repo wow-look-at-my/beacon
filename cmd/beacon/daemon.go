@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/wow-look-at-my/beacon/internal/daemon"
-	"github.com/wow-look-at-my/beacon/internal/selfupdate"
 	"github.com/wow-look-at-my/beacon/internal/paths"
+	"github.com/wow-look-at-my/beacon/internal/selfupdate"
 )
 
 var daemonFlags struct {

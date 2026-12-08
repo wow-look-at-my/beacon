@@ -199,4 +199,3 @@ func TestInheritedListenerRejectsABadDescriptor(t *testing.T) {
 	assert.Nil(t, inheritedListener(), "a descriptor that is not open is no listener")
 	assert.Nil(t, inheritedListener(), "no variable is no listener")
 }
-
