@@ -294,12 +294,15 @@ func (k *Card) Draw(hover int, see bool, left float64) *image.RGBA {
 	fill(img, image.Rect(0, all.Max.Y-b, all.Max.X, all.Max.Y), edge)
 	fill(img, image.Rect(0, 0, b, all.Max.Y), edge)
 	fill(img, image.Rect(all.Max.X-b, 0, all.Max.X, all.Max.Y), edge)
-	left := f.px(pad)
+	if cw := k.CountdownWidth(left); cw > 0 {
+		fill(img, image.Rect(0, all.Max.Y-f.px(barHeight), cw, all.Max.Y), k.c.Accent)
+	}
+	x := f.px(pad)
 
-	text(img, f.title, left, k.titleY, k.title, colTitle)
+	text(img, f.title, x, k.titleY, k.title, colTitle)
 	text(img, f.body, k.notePos.X, k.notePos.Y, k.note, colBody)
 	for i, line := range k.body {
-		text(img, f.body, left, k.bodyY+i*lineHeight(f.body), line, colBody)
+		text(img, f.body, x, k.bodyY+i*lineHeight(f.body), line, colBody)
 	}
 	for i, h := range k.Hits {
 		if h.Action == ActionClose {

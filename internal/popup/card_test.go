@@ -105,9 +105,9 @@ func TestLongTextIsCutAndButtonsWrap(t *testing.T) {
 func TestDrawPaintsTheHover(t *testing.T) {
 	f := fonts(t, 1)
 	k := Layout(Content{Accent: accent, Title: "Building", Buttons: []Button{{"Stop", "stop"}}}, f, true)
-	img := k.Draw(-1, true)
+	img := k.Draw(-1, true, 0)
 	assert.Equal(t, image.Rectangle{Max: k.Size}, img.Bounds())
 	corner := k.Hits[1].Rect.Min.Add(image.Pt(2, 2))
 	assert.Equal(t, colButton, img.RGBAAt(corner.X, corner.Y))
-	assert.Equal(t, colHover, k.Draw(1, true).RGBAAt(corner.X, corner.Y), "the button under the pointer is lit")
+	assert.Equal(t, colHover, k.Draw(1, true, 0).RGBAAt(corner.X, corner.Y), "the button under the pointer is lit")
 }
