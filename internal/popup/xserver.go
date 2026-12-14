@@ -173,21 +173,24 @@ func (x *xserver) setInput(w winID, on bool) {
 	shape.Rectangles(x.conn, shape.SoSet, shape.SkInput, xproto.ClipOrderingUnsorted, xproto.Window(w), 0, 0, nil)
 }
 
-// compositorEvery is how many polls pass between looks for a compositor.
-const compositorEvery = 50
+// compositorEvery is how long the display waits between looks for a compositor.
+const compositorEvery = 2 * time.Second
 
-// watch polls the pointer until the connection ends.
+// watch polls the pointer until the connection ends. The display sets the pace.
 func (x *xserver) watch(d *Display) {
-	t := time.NewTicker(pollEvery)
+	period := pollEvery
+	t := time.NewTicker(period)
 	defer t.Stop()
-	for n := 1; ; n++ {
+	looked := time.Now()
+	for {
 		select {
 		case <-x.done:
 			return
 		case <-t.C:
 		}
-		if n%compositorEvery == 0 {
+		if time.Since(looked) >= compositorEvery {
 			x.checkCompositor()
+			looked = time.Now()
 		}
 		if err := d.poll(); err != nil {
 			select {
@@ -196,6 +199,10 @@ func (x *xserver) watch(d *Display) {
 			default:
 				slog.Error("follow the pointer for the cards", "err", err)
 			}
+		}
+		if next := d.pace(); next != period {
+			period = next
+			t.Reset(period)
 		}
 	}
 }

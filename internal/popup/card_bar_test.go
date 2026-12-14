@@ -20,7 +20,7 @@ func TestTheProgressIsTheBackOfTheCard(t *testing.T) {
 
 	// The row above the bottom border holds no text.
 	row := k.Size.Y - 2
-	img := k.Draw(-1, false)
+	img := k.Draw(-1, false, 0)
 	assert.Equal(t, done, img.RGBAAt(borderSize, row), "the done part starts right after the border")
 	assert.Equal(t, done, img.RGBAAt(cardWidth/2-1, row))
 	assert.Equal(t, colBack, img.RGBAAt(cardWidth/2, row), "the rest is the plain back")
@@ -38,7 +38,7 @@ func TestAClosedCardLetsTheScreenShowAndKeepsItsTextSolid(t *testing.T) {
 	c := Content{Accent: accent, Title: "Building", Bar: &Bar{Fraction: 0.5, Known: true}}
 	closed := Layout(c, f, false)
 	row := closed.Size.Y - 2
-	img := closed.Draw(-1, true)
+	img := closed.Draw(-1, true, 0)
 	assert.Equal(t, faint(doneColor(accent), restAlpha), img.RGBAAt(borderSize, row))
 	assert.Equal(t, faint(colBack, restAlpha), img.RGBAAt(cardWidth/2, row))
 	assert.Equal(t, faint(colBorder, restAlpha), img.RGBAAt(0, row))
@@ -53,8 +53,8 @@ func TestAClosedCardLetsTheScreenShowAndKeepsItsTextSolid(t *testing.T) {
 	}
 	assert.Positive(t, solid, "the title is drawn solid on the faint back")
 
-	assert.Equal(t, colBack, Layout(c, f, true).Draw(-1, true).RGBAAt(cardWidth/2, row), "an open card is solid")
-	assert.Equal(t, colBack, closed.Draw(-1, false).RGBAAt(cardWidth/2, row), "with no compositor a closed card is solid too")
+	assert.Equal(t, colBack, Layout(c, f, true).Draw(-1, true, 0).RGBAAt(cardWidth/2, row), "an open card is solid")
+	assert.Equal(t, colBack, closed.Draw(-1, false, 0).RGBAAt(cardWidth/2, row), "with no compositor a closed card is solid too")
 
 	assert.Equal(t, color.RGBA{0x80, 0x40, 0, 0x80}, faint(color.RGBA{0xff, 0x80, 0, 0xff}, 0x80), "a faint color is premultiplied")
 }
@@ -66,7 +66,7 @@ func TestWorkWithNoKnownEndShowsBlocksAlongTheBottom(t *testing.T) {
 	assert.Equal(t, bare.Size, k.Size, "the blocks add no row")
 	assert.True(t, k.done.Empty())
 	assert.Equal(t, image.Rect(0, k.Size.Y-barHeight, cardWidth, k.Size.Y), k.strip)
-	img := k.Draw(-1, false)
+	img := k.Draw(-1, false, 0)
 	mid := (k.strip.Min.Y + k.strip.Max.Y) / 2
 	seen := set.New[color.RGBA]()
 	for x := borderSize; x < cardWidth-borderSize; x++ {

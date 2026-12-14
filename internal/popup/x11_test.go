@@ -216,7 +216,12 @@ func TestCardWithATimeGoesAwayUnlessItIsOpen(t *testing.T) {
 	time.Sleep(900 * time.Millisecond)
 	assert.True(t, r.d.Has("held"), "an open card stays up")
 	r.u.Move(image.Pt(5, 700))
-	require.Eventually(t, func() bool { return !r.d.Has("held") }, 2*HoverHold+5*time.Second, 20*time.Millisecond)
+	require.Eventually(t, func() bool { return !r.d.Has("held") }, HoverLinger+5*time.Second, 20*time.Millisecond)
+	r.u.Ctrl(false)
+
+	require.NoError(t, r.d.Show("bar", Content{Accent: accent, Title: "saved"}, time.Minute))
+	size := r.frame("bar").Size()
+	assert.Equal(t, [3]byte{accent.R, accent.G, accent.B}, r.pixel("bar", image.Pt(3, size.Y-1)), "the countdown strip is on the screen")
 }
 
 func TestACardWithNoRoomWaits(t *testing.T) {

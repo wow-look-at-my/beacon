@@ -95,7 +95,11 @@ func cardFor(a alert.Alert) popup.Content {
 	return c
 }
 
+// cardTime is how long the card of an alert stays up. Zero: until it ends.
 func cardTime(a alert.Alert) time.Duration {
+	if a.Show > 0 {
+		return a.Show
+	}
 	if a.Severity >= alert.Page || len(a.Choices) > 0 || a.Progress != nil {
 		return 0
 	}
@@ -114,6 +118,9 @@ func (n *ownNotifier) Update(a alert.Alert) error {
 	}
 	return n.Show(a)
 }
+
+// SelfTimed reports whether the card of a ends on its own clock.
+func (n *ownNotifier) SelfTimed(a alert.Alert) bool { return a.Show > 0 }
 
 func (n *ownNotifier) Retract(alertID string) error {
 	n.d.Hide(alertID)

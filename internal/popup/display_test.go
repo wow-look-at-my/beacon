@@ -372,21 +372,30 @@ func TestDisplayDropsAClickNobodyReads(t *testing.T) {
 
 func TestDisplayTimesACardOutUnlessItIsOpen(t *testing.T) {
 	d, f := fakeDisplay(t)
-	require.NoError(t, d.Show("gone", Content{Accent: accent, Title: "saved"}, 20*time.Millisecond))
-	require.Eventually(t, func() bool { return !d.Has("gone") }, 5*time.Second, 5*time.Millisecond)
+	now := clockOn(d)
+	require.NoError(t, d.Show("gone", saved, 5*time.Second))
+	require.NoError(t, d.Show("stays", saved, 0))
+	tick(t, d, f, now, 5*time.Second-time.Millisecond)
+	assert.True(t, d.Has("gone"))
+	tick(t, d, f, now, time.Millisecond)
+	assert.False(t, d.Has("gone"), "a card goes when the clock reaches its end")
+	assert.True(t, d.Has("stays"), "a card with no time stays")
 
-	require.NoError(t, d.Show("held", Content{Accent: accent, Title: "saved"}, 200*time.Millisecond))
+	require.NoError(t, d.Show("held", saved, time.Second))
 	f.open(t, d, "held")
-	time.Sleep(400 * time.Millisecond)
+	on := f.win(d.idOf("held")).rect.Min.Add(image.Pt(3, 3))
+	*now = now.Add(10 * time.Second)
+	f.point(t, d, on, true)
 	assert.True(t, d.Has("held"), "an open card stays up")
-	f.point(t, d, image.Pt(5, 5), false)
-	require.Eventually(t, func() bool { return !d.Has("held") }, HoverHold+5*time.Second, 10*time.Millisecond)
+	f.point(t, d, off, false)
+	assert.True(t, d.Has("held"), "the card stays a moment after the pointer leaves")
+	tick(t, d, f, now, HoverLinger)
+	assert.False(t, d.Has("held"))
 
-	require.NoError(t, d.Show("kept", Content{Accent: accent, Title: "saved"}, 20*time.Millisecond))
-	require.NoError(t, d.Show("kept", Content{Accent: accent, Title: "saved"}, 0))
-	time.Sleep(100 * time.Millisecond)
+	require.NoError(t, d.Show("kept", saved, 20*time.Millisecond))
+	require.NoError(t, d.Show("kept", saved, 0))
+	tick(t, d, f, now, time.Hour)
 	assert.True(t, d.Has("kept"), "a second Show with no time cancels the first one's time")
-	d.expire("nobody")
 }
 
 func TestDisplayKeepsACardWithNoRoomUnmapped(t *testing.T) {

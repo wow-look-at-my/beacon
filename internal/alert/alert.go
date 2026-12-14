@@ -90,6 +90,9 @@ type Alert struct {
 	// Progress marks the alert as work that runs. A tray lists it apart from the alerts, with a bar, until it resolves.
 	Progress *Progress `json:"progress,omitempty"`
 
+	// Show is how long the notification of the alert stays on the screen. Zero is the default of its kind.
+	Show time.Duration `json:"show,omitempty"`
+
 	Since         time.Time `json:"since"`
 	FiredAt       time.Time `json:"fired_at,omitzero"`
 	NotifiedAt    time.Time `json:"notified_at,omitzero"`

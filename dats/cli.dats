@@ -171,6 +171,19 @@ tests:
 			- "no title status: 1"
 			- "a new alert needs a title"
 
+	- desc: emit --show stores the show time, and a negative one fails
+	  cmd: 'bash {inputs.show.sh} "${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon"'
+	  inputs:
+		copy:
+			show.sh: fixtures/show.sh
+	  exit: 0
+	  outputs:
+		stdout:
+			- "emit/event/saved firing"
+			- "show stored: 1"
+			- "negative show status: 1"
+			- "--show is negative: -1s"
+
 	- desc: progress needs a key
 	  cmd: '"${GO_TOOLCHAIN_DATS_BUILD_DIR:-build}/beacon" progress --value 10% building'
 	  exit: 1
