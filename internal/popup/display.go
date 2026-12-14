@@ -19,11 +19,14 @@ const (
 // noPress marks a window with no button held on it.
 const noPress = -2
 
-// HoverHold is how long a card stays past its time while it is open.
-const HoverHold = 2 * time.Second
+// HoverLinger is the countdown a card gets when the pointer leaves it.
+const HoverLinger = time.Second
 
 // pollEvery is how often the display reads the pointer while cards are up.
 const pollEvery = 40 * time.Millisecond
+
+// frameEvery is how often the display polls while a countdown runs, so the strip moves smoothly.
+const frameEvery = 16 * time.Millisecond
 
 // Click is one click on a card. An empty Action is a click on the card itself.
 type Click struct {
@@ -83,7 +86,13 @@ type window struct {
 	pressed    int
 	rect       image.Rectangle
 	mapped     bool
-	timer      *time.Timer
+	// ttl is the length of the countdown that runs. Zero: the card stays.
+	ttl  time.Duration
+	ends time.Time
+	// held: the pointer is on the card, so its clock stands still.
+	held bool
+	// barPx is the countdown width that the last paint drew.
+	barPx int
 }
 
 // Display is the stack of cards on one screen.
