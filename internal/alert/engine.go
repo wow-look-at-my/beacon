@@ -54,7 +54,12 @@ type EmitSpec struct {
 	Resolve  bool          `json:"resolve,omitempty"`
 	Choices  []string      `json:"choices,omitempty"`
 	Progress *Progress     `json:"progress,omitempty"`
+	// Show is how long the notification stays on the screen. Zero is the default of its kind.
+	Show time.Duration `json:"show,omitempty"`
 }
+
+// NoteExpired is the note of a resolve when the TTL of an alert ran out.
+const NoteExpired = "expired"
 
 // ErrNotFound is returned when no alert matches an ID or a query.
 var ErrNotFound = errors.New("no such alert")
@@ -281,6 +286,9 @@ func (e *Engine) Emit(s EmitSpec, now time.Time) (Alert, error) {
 	if err := checkChoices(s.Choices); err != nil {
 		return Alert{}, err
 	}
+	if s.Show < 0 {
+		return Alert{}, errors.New("emit: show is negative")
+	}
 	a, isNew := e.fresh(id, now)
 	a.Emitted = true
 	oldSev := a.Severity
@@ -288,6 +296,10 @@ func (e *Engine) Emit(s EmitSpec, now time.Time) (Alert, error) {
 	changed := setContent(a, s.Severity, s.Title, s.Body, s.URL)
 	if !slices.Equal(a.Choices, s.Choices) {
 		a.Choices = slices.Clone(s.Choices)
+		changed = true
+	}
+	if a.Show != s.Show {
+		a.Show = s.Show
 		changed = true
 	}
 	moved := setProgress(a, s.Progress)
@@ -411,7 +423,7 @@ func (e *Engine) Tick(now time.Time) {
 			continue
 		}
 		if !a.ExpiresAt.IsZero() && !now.Before(a.ExpiresAt) {
-			e.resolve(a, now, "expired")
+			e.resolve(a, now, NoteExpired)
 			continue
 		}
 		if !a.SilencedUntil.IsZero() && !a.Silenced(now) {
