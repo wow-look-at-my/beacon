@@ -48,7 +48,7 @@ The item shows as a card with a bar. It also sits in the tray menu, apart from t
 beacon emit --show 5s --ttl 5s "Saved"
 ```
 
-The card stays on the screen for the `--show` time, and a bar along its bottom edge runs down. `--ttl` resolves the alert at the same time. It leaves no trace in the tray menu.
+The card stays on the screen for the `--show` time, and a bar along its bottom edge runs down. `--ttl` resolves the alert after that time. It does not stay in the tray menu. The card ends on its own clock.
 
 ## Cards
 
