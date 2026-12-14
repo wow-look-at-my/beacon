@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 )
@@ -101,6 +102,7 @@ type Display struct {
 	fonts  *Fonts
 	area   image.Rectangle
 	clicks chan Click
+	now    func() time.Time
 
 	mu    sync.Mutex
 	cards map[string]*window
@@ -115,6 +117,7 @@ func newDisplay(b backend, fonts *Fonts, area image.Rectangle) *Display {
 	return &Display{
 		b: b, fonts: fonts, area: area, see: b.seeThrough(),
 		clicks: make(chan Click, 32),
+		now:    time.Now,
 		cards:  map[string]*window{},
 		byWin:  map[winID]*window{},
 	}
@@ -133,7 +136,7 @@ func (d *Display) Close() error {
 }
 
 // Show puts up the card for id, or replaces the one it has. A ttl over zero
-// takes the card down after that long.
+// takes the card down after that long, and the pointer on the card holds it.
 func (d *Display) Show(id string, c Content, ttl time.Duration) error {
 	rest, full := Layout(c, d.fonts, false), Layout(c, d.fonts, true)
 	d.mu.Lock()
@@ -155,13 +158,9 @@ func (d *Display) Show(id string, c Content, ttl time.Duration) error {
 	if w.open {
 		w.card = full
 	}
-	if w.timer != nil {
-		w.timer.Stop()
-		w.timer = nil
-	}
-	if ttl > 0 {
-		w.timer = time.AfterFunc(ttl, func() { d.expire(id) })
-	}
+	w.ttl = max(ttl, 0)
+	w.ends = d.now().Add(w.ttl)
+	w.held = false
 	d.arrange()
 	d.paint(w)
 	return d.b.settle()
@@ -187,9 +186,6 @@ func (d *Display) hide(id string) {
 	if !ok {
 		return
 	}
-	if w.timer != nil {
-		w.timer.Stop()
-	}
 	d.b.destroy(w.win)
 	if d.active == id {
 		d.active = ""
@@ -206,21 +202,6 @@ func (d *Display) hide(id string) {
 	if err := d.b.settle(); err != nil {
 		slog.Error("take a card down", "card", id, "err", err)
 	}
-}
-
-// expire takes a card down when its time is over. The pointer holds it up.
-func (d *Display) expire(id string) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	w, ok := d.cards[id]
-	if !ok {
-		return
-	}
-	if w.open {
-		w.timer = time.AfterFunc(HoverHold, func() { d.expire(id) })
-		return
-	}
-	d.hide(id)
 }
 
 // arrange stacks the closed cards down from the top right corner. A card with
@@ -261,23 +242,39 @@ func (d *Display) arrange() {
 	}
 }
 
+// left is the share of the card's time that is left at now. A card with no
+// time has none, and a held card has all of it.
+func (w *window) left(now time.Time) float64 {
+	switch {
+	case w.ttl <= 0:
+		return 0
+	case w.held:
+		return 1
+	}
+	return min(max(float64(w.ends.Sub(now))/float64(w.ttl), 0), 1)
+}
+
 func (d *Display) paint(w *window) {
 	if w.mapped {
-		d.b.paint(w.win, w.card.Draw(w.hover, d.see))
+		left := w.left(d.now())
+		w.barPx = w.card.CountdownWidth(left)
+		d.b.paint(w.win, w.card.Draw(w.hover, d.see, left))
 	}
 }
 
-// poll reads the pointer and opens or closes a card to match. The caller
-// runs it on a ticker: a closed card takes no input, so no event says that
-// the pointer is on it.
+// poll reads the pointer, opens or closes a card to match, and runs the
+// countdowns. The caller runs it on a ticker: a closed card takes no input,
+// so no event says that the pointer is on it.
 func (d *Display) poll() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if len(d.cards) == 0 {
 		return nil
 	}
+	now := d.now()
 	p, ctrl, err := d.b.pointer()
 	if err != nil {
+		d.count(image.Pt(-1, -1), now)
 		return err
 	}
 	if see := d.b.seeThrough(); see != d.see {
@@ -287,7 +284,55 @@ func (d *Display) poll() error {
 		}
 	}
 	d.track(p, ctrl)
+	d.count(p, now)
 	return d.b.settle()
+}
+
+// count runs the countdown of each card with a time. The pointer at p holds
+// a card, and a card with no room on the screen loses no time. A card whose
+// time is over goes. The caller holds d.mu.
+func (d *Display) count(p image.Point, now time.Time) {
+	for _, id := range slices.Clone(d.order) {
+		w := d.cards[id]
+		if w.ttl <= 0 {
+			continue
+		}
+		if !w.mapped {
+			w.ends = now.Add(w.ttl)
+			continue
+		}
+		if p.In(w.rect) {
+			if !w.held {
+				w.held = true
+				d.paint(w)
+			}
+			continue
+		}
+		if w.held {
+			w.held = false
+			w.ttl, w.ends = HoverLinger, now.Add(HoverLinger)
+		}
+		if !now.Before(w.ends) {
+			d.hide(id)
+			continue
+		}
+		if w.card.CountdownWidth(w.left(now)) != w.barPx {
+			d.paint(w)
+		}
+	}
+}
+
+// pace is how long the caller waits before the next poll: a short frame while
+// a countdown runs on the screen, else pollEvery.
+func (d *Display) pace() time.Duration {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, w := range d.cards {
+		if w.mapped && w.ttl > 0 && !w.held {
+			return frameEvery
+		}
+	}
+	return pollEvery
 }
 
 // track opens the card under the pointer while Ctrl is down, and closes the
