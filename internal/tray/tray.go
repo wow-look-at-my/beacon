@@ -236,12 +236,23 @@ func (t *Tray) event(ev alert.Event) {
 	switch {
 	case ev.Kind == alert.EvNotify:
 		t.show(a)
+	case ev.Kind == alert.EvResolve && ev.Note == alert.NoteExpired && t.selfTimed(a):
+		// The card ends on its own clock, and the pointer may hold it.
+		t.mu.Lock()
+		delete(t.shown, a.ID)
+		t.mu.Unlock()
 	case ev.Kind == alert.EvResolve, ev.Kind == alert.EvRemove,
 		a.State == alert.Acked, a.Silenced(now):
 		t.retract(a.ID)
 	default:
 		t.redraw(a)
 	}
+}
+
+// selfTimed reports whether the notifier takes the notification of a down by itself.
+func (t *Tray) selfTimed(a alert.Alert) bool {
+	s, ok := t.n.(notify.SelfTimer)
+	return ok && s.SelfTimed(a)
 }
 
 // seenPop moves lastPop up to the pop of a. The caller holds t.mu.

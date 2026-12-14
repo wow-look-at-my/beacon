@@ -5,6 +5,7 @@ package notify
 import (
 	"fmt"
 	"html"
+	"math"
 	"slices"
 	"sync"
 
@@ -149,7 +150,7 @@ func (n *dbusNotifier) Show(a alert.Alert) error {
 	timeout := int32(-1)
 	switch {
 	case a.Show > 0:
-		timeout = int32(a.Show.Milliseconds())
+		timeout = int32(min(a.Show.Milliseconds(), math.MaxInt32))
 	case a.Severity == alert.Page:
 		timeout = 0
 	}

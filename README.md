@@ -42,6 +42,14 @@ beacon progress --key build --done
 
 The item shows as a card with a bar. It also sits in the tray menu, apart from the alerts, and the icon shows the percent. It stays until `--done`. With no `--value`, it shows work whose end is not known. Give `--ttl` on each call, and a script that dies does not leave the item behind.
 
+## Show a message for a moment
+
+```bash
+beacon emit --show 5s --ttl 5s "Saved"
+```
+
+The card stays on the screen for the `--show` time, and a bar along its bottom edge runs down. `--ttl` resolves the alert at the same time. It leaves no trace in the tray menu.
+
 ## Cards
 
 On Linux, beacon draws each alert itself, as a card in the top right corner. It does not use the desktop's notifications.
@@ -51,6 +59,7 @@ On Linux, beacon draws each alert itself, as a card in the top right corner. It 
 - Hold Ctrl and point at a card to open it. An open card is solid and shows its body, its buttons and the cross. A click on it opens the link of the alert.
 - The back of a card fills from the left as work runs. It moves in place.
 - A banner card goes away by itself. A page, a question and work that runs stay until they end. The cross hides a card on this machine only.
+- A card that goes away by itself shows a bar along its bottom edge that runs down. The pointer on the card stops the clock and the bar goes back to full. When the pointer leaves, the card stays one more second.
 - Cards need an X display: Xorg, or XWayland in a Wayland session. `BEACON_SCALE` sets the size when the desktop's DPI is not right.
 
 `beacon tray --notifier system` uses the desktop's notifications in place of cards. macOS always does.

@@ -80,6 +80,10 @@ beacon ships as one Actually Portable Executable, built with `GOOS=cosmo` and no
 - The design is in `design/card/`: a Claude design canvas, one `.dc.html` per board.
 - **`x11.go` talks to the X server through `github.com/jezek/xgb`, pure Go.** It stacks the cards down from the top right corner of the primary monitor, inside `_NET_WORKAREA`. A card with no room stays unmapped until one above it goes.
 - **A card redraws in place.** The tray sends each change of an alert that is on screen to a notifier that is a `notify.Updater`. That is how a progress bar moves.
+- **A card with a time shows a countdown strip** along its bottom edge, in the solid accent color. `Display.poll` runs the clock and repaints only when the strip moves by a pixel. The ticker runs at `frameEvery` while a countdown runs on the screen, else at `pollEvery`. A card with no room loses no time.
+- **The pointer on a card holds it.** Ctrl does not matter. The clock stops and the strip goes back to full. When the pointer leaves, the card gets a fresh countdown of `HoverLinger`.
+- **`Alert.Show` sets the time of a card**, from `beacon emit --show`. Zero is the default: `BannerTime` for a banner, no end for a page, a question and work that runs. The D-Bus backend sends it as the expire timeout.
+- **An expired alert with a show time keeps its card.** On a notifier that is a `notify.SelfTimer`, the tray forgets it and does not retract it. The card ends on its own clock. Every other resolve retracts.
 - **Scale** comes from `BEACON_SCALE`, else from `Xft.dpi`. The fonts are the Go fonts, compiled in.
 - The X11 tests start a private `Xvfb` and click through XTEST.
 
