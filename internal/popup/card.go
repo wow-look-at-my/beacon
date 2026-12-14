@@ -265,9 +265,19 @@ func doneColor(accent color.RGBA) color.RGBA {
 	return color.RGBA{m(accent.R, colBack.R), m(accent.G, colBack.G), m(accent.B, colBack.B), 0xff}
 }
 
+// CountdownWidth is the width in pixels of the countdown strip when the share
+// left of the card's time is left.
+func (k *Card) CountdownWidth(left float64) int {
+	if left <= 0 {
+		return 0
+	}
+	return int(float64(k.Size.X)*min(left, 1) + 0.5)
+}
+
 // Draw paints the card. With see set, the back of a closed card lets the
-// screen under it show. The text is solid on every card.
-func (k *Card) Draw(hover int, see bool) *image.RGBA {
+// screen under it show. The text is solid on every card. With left over zero,
+// a strip along the bottom edge shows the share of the card's time that is left.
+func (k *Card) Draw(hover int, see bool, left float64) *image.RGBA {
 	f := k.f
 	a := uint8(0xff)
 	if see && !k.open {

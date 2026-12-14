@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ var emitFlags struct {
 	url      string
 	ttl      time.Duration
 	repeat   time.Duration
+	show     time.Duration
 	resolve  bool
 }
 
@@ -48,7 +50,10 @@ one-off message that expires after an hour.
 		}
 		spec := alert.EmitSpec{
 			Source: f.source, Rule: f.rule, Key: f.key, Severity: sev,
-			Title: title, Body: f.body, URL: f.url, TTL: f.ttl, Repeat: f.repeat, Resolve: f.resolve,
+			Title: title, Body: f.body, URL: f.url, TTL: f.ttl, Repeat: f.repeat, Show: f.show, Resolve: f.resolve,
+		}
+		if f.show < 0 {
+			return fmt.Errorf("--show is negative: %s", f.show)
 		}
 		if spec.Origin, err = os.Hostname(); err != nil {
 			spec.Origin = ""
@@ -97,6 +102,7 @@ func init() {
 	fl.StringVarP(&emitFlags.url, "url", "u", "", "link that Open goes to")
 	fl.DurationVar(&emitFlags.ttl, "ttl", 0, "resolve on its own after this long (default never; 1h without --key)")
 	fl.DurationVar(&emitFlags.repeat, "repeat", 0, "pop again this often while unacked")
+	fl.DurationVar(&emitFlags.show, "show", 0, "keep the notification on screen this long (default: a banner card goes after 10s, a page stays)")
 	fl.BoolVar(&emitFlags.resolve, "resolve", false, "resolve the alert with this --key")
 	rootCmd.AddCommand(emitCmd)
 }
