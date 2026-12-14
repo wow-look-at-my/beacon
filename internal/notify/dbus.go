@@ -147,7 +147,10 @@ func (n *dbusNotifier) Show(a alert.Alert) error {
 		body = html.EscapeString(body)
 	}
 	timeout := int32(-1)
-	if a.Severity == alert.Page {
+	switch {
+	case a.Show > 0:
+		timeout = int32(a.Show.Milliseconds())
+	case a.Severity == alert.Page:
 		timeout = 0
 	}
 	var id uint32

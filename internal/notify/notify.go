@@ -45,6 +45,11 @@ type Updater interface {
 	Update(a alert.Alert) error
 }
 
+// SelfTimer is a Notifier that takes down the notification of an alert with a show time by itself.
+type SelfTimer interface {
+	SelfTimed(a alert.Alert) bool
+}
+
 // The kinds of notifier that New takes.
 const (
 	KindAuto   = "auto"
