@@ -136,7 +136,8 @@ func (e *Engine) notifyIfDue(a *Alert, now time.Time) {
 	if a.State != Firing || a.Severity < Banner {
 		return
 	}
-	due := a.NotifiedAt.IsZero() || (a.Repeat > 0 && now.Sub(a.NotifiedAt) >= a.Repeat)
+	// Work that is over pops one time and does not repeat.
+	due := a.NotifiedAt.IsZero() || (a.Repeat > 0 && !a.Ended() && now.Sub(a.NotifiedAt) >= a.Repeat)
 	if !due || !e.canPop(a, now) {
 		return
 	}
