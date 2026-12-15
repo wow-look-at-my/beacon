@@ -94,10 +94,25 @@ func ParseProgress(s string) (Progress, error) {
 	return p, nil
 }
 
+// NoteEnded is the note of an update that says the work is over.
+const NoteEnded = "ended"
+
+// progressNote is the note of an update that moved the progress of a.
+func progressNote(a *Alert) string {
+	if a.Ended() {
+		return NoteEnded
+	}
+	return NoteProgress
+}
+
 // setProgress copies p to the alert and reports whether the progress moved.
+// Work that was over and runs again is due a new pop.
 func setProgress(a *Alert, p *Progress) bool {
 	if (a.Progress == nil) == (p == nil) && (p == nil || *a.Progress == *p) {
 		return false
+	}
+	if a.Ended() && p != nil && !p.Ended {
+		a.NotifiedAt = time.Time{}
 	}
 	a.Progress = nil
 	if p != nil {
@@ -122,8 +137,13 @@ func (e *Engine) advance(id string, s EmitSpec, now time.Time) (Alert, error) {
 		a.Body = s.Body
 		note = "changed"
 	}
-	if setProgress(a, s.Progress) || note != NoteProgress {
+	moved := setProgress(a, s.Progress)
+	if moved && note == NoteProgress {
+		note = progressNote(a)
+	}
+	if moved || note != NoteProgress {
 		e.send(EvUpdate, a, now, note)
 	}
+	e.notifyIfDue(a, now)
 	return *a, nil
 }

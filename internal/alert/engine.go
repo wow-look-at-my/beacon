@@ -211,7 +211,7 @@ func (e *Engine) ObserveCheck(source string, results []RuleResult, now time.Time
 			case changed:
 				e.send(EvUpdate, a, now, "changed")
 			case moved:
-				e.send(EvUpdate, a, now, NoteProgress)
+				e.send(EvUpdate, a, now, progressNote(a))
 			}
 			e.notifyIfDue(a, now)
 		}
@@ -316,7 +316,7 @@ func (e *Engine) Emit(s EmitSpec, now time.Time) (Alert, error) {
 	case changed:
 		e.send(EvUpdate, a, now, "changed")
 	case moved:
-		e.send(EvUpdate, a, now, NoteProgress)
+		e.send(EvUpdate, a, now, progressNote(a))
 	}
 	e.notifyIfDue(a, now)
 	return *a, nil

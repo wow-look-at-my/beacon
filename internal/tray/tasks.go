@@ -39,7 +39,7 @@ func bar(p alert.Progress) string {
 // taskLabel is the icon label while only work runs: the percent of a single
 // item, when the icon font can show it.
 func taskLabel(tasks []alert.Alert) string {
-	if len(tasks) != 1 || tasks[0].Ended() {
+	if len(tasks) != 1 {
 		return ""
 	}
 	pct, ok := tasks[0].Progress.Percent()
@@ -49,7 +49,7 @@ func taskLabel(tasks []alert.Alert) string {
 	return strconv.Itoa(pct)
 }
 
-// taskItems lists the work that runs, above the alerts.
+// taskItems lists the work, above the alerts. The caller puts the work that runs first.
 func (t *Tray) taskItems(tasks []alert.Alert) []MenuItem {
 	if len(tasks) == 0 {
 		return nil
@@ -76,7 +76,7 @@ func (t *Tray) taskItems(tasks []alert.Alert) []MenuItem {
 		items = append(items, MenuItem{Title: bar(*a.Progress) + "  " + trim(a.Title, 50), Children: sub})
 	}
 	if extra := len(tasks) - len(shown); extra > 0 {
-		items = append(items, MenuItem{Title: fmt.Sprintf("… and %d more in progress (beacon list)", extra), Disabled: true})
+		items = append(items, MenuItem{Title: fmt.Sprintf("… and %d more (beacon list)", extra), Disabled: true})
 	}
 	return items
 }
