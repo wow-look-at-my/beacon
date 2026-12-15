@@ -20,13 +20,16 @@ func stays(a alert.Alert) bool {
 	if a.Severity == alert.Page {
 		return true
 	}
-	return a.Severity == alert.Banner && !a.NotifiedAt.IsZero() && (a.Progress != nil || len(a.Choices) > 0)
+	return a.Severity == alert.Banner && !a.NotifiedAt.IsZero() && (a.Runs() || len(a.Choices) > 0)
 }
 
 // bar draws the progress as text, for a menu that shows only a title.
 func bar(p alert.Progress) string {
 	pct, ok := p.Percent()
-	if !ok {
+	switch {
+	case p.Ended:
+		return "■"
+	case !ok:
 		return "⏳"
 	}
 	full := pct * barCells / 100
@@ -36,7 +39,7 @@ func bar(p alert.Progress) string {
 // taskLabel is the icon label while only work runs: the percent of a single
 // item, when the icon font can show it.
 func taskLabel(tasks []alert.Alert) string {
-	if len(tasks) != 1 {
+	if len(tasks) != 1 || tasks[0].Ended() {
 		return ""
 	}
 	pct, ok := tasks[0].Progress.Percent()

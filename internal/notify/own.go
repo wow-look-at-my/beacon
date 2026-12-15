@@ -11,7 +11,7 @@ import (
 	"github.com/wow-look-at-my/beacon/internal/popup"
 )
 
-// BannerTime is how long the card of a banner stays up. A page, a question and work that runs stay until they end.
+// BannerTime is how long the card of a banner, or of work that is over, stays up. A page, a question and work that runs stay until they end.
 const BannerTime = 10 * time.Second
 
 var ownAccent = map[alert.Severity]color.RGBA{
@@ -75,7 +75,9 @@ func timeLeft(body string) (left []string, rest string) {
 // opens the link, so the card has no button for it.
 func cardFor(a alert.Alert) popup.Content {
 	c := popup.Content{Accent: ownAccent[a.Severity], Title: a.Title, Body: a.Body}
-	if p := a.Progress; p != nil {
+	if p := a.Progress; p != nil && p.Ended {
+		c.Dim = true
+	} else if p != nil {
 		pct, known := p.Percent()
 		c.Bar = &popup.Bar{Fraction: float64(pct) / 100, Known: known}
 		// The title row of work that runs shows the time left, then how far it is.
@@ -99,6 +101,9 @@ func cardFor(a alert.Alert) popup.Content {
 func cardTime(a alert.Alert) time.Duration {
 	if a.Show > 0 {
 		return a.Show
+	}
+	if a.Ended() {
+		return BannerTime
 	}
 	if a.Severity >= alert.Page || len(a.Choices) > 0 || a.Progress != nil {
 		return 0
