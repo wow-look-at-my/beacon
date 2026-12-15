@@ -1,3 +1,5 @@
+// progress.go holds endedTTL.
+
 package main
 
 import (

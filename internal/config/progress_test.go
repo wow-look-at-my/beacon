@@ -26,6 +26,11 @@ func TestRuleProgressPercentAndUnknownEnd(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, alert.Progress{Done: 40, Total: 100}, *got[0].Progress)
 
+	r = ruleFrom(t, `<alert severity="badge"><title>t</title><progress>{{ if .result }}ended{{ else }}{{ .pct }}%{{ end }}</progress></alert>`)
+	got, err = r.Evaluate(decode(t, `{"pct":40,"result":"ABORTED"}`))
+	require.NoError(t, err)
+	assert.Equal(t, alert.Progress{Ended: true}, *got[0].Progress, "a rule can say that the work is over")
+
 	r = ruleFrom(t, `<alert severity="badge"><title>t</title><progress/></alert>`)
 	got, err = r.Evaluate(decode(t, `{}`))
 	require.NoError(t, err)
