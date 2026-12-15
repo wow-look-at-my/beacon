@@ -21,9 +21,9 @@ type view struct {
 	tasks     []alert.Alert
 	// ended is the work that is over. It changes no icon and no count.
 	ended  []alert.Alert
-	firing   int
-	acked     int
-	top       alert.Severity
+	firing int
+	acked  int
+	top    alert.Severity
 }
 
 func (t *Tray) view() view {
@@ -69,7 +69,7 @@ func (v view) key() string {
 		fmt.Fprintf(&b, "%s,%s,%s,%s,%d,%s,%q;", a.ID, a.State, a.Severity, a.Title, a.SilencedUntil.Unix(), a.URL, a.Choices)
 	}
 	for _, a := range slices.Concat(v.tasks, v.ended) {
-		fmt.Fprintf(&b, "%s,%s,%s,%s,%d;", a.ID, a.Title, a.Body, a.URL, *a.Progress)
+		fmt.Fprintf(&b, "%s,%s,%s,%s,%v;", a.ID, a.Title, a.Body, a.URL, *a.Progress)
 	}
 	return b.String()
 }
