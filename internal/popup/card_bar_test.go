@@ -59,6 +59,29 @@ func TestAClosedCardLetsTheScreenShowAndKeepsItsTextSolid(t *testing.T) {
 	assert.Equal(t, color.RGBA{0x80, 0x40, 0, 0x80}, faint(color.RGBA{0xff, 0x80, 0, 0xff}, 0x80), "a faint color is premultiplied")
 }
 
+func TestADimCardDrawsItsTitleWeak(t *testing.T) {
+	f := fonts(t, 1)
+	count := func(c Content, want color.RGBA) int {
+		k := Layout(c, f, false)
+		img := k.Draw(-1, false, 0)
+		n := 0
+		for y := k.titleY; y < k.titleY+lineHeight(f.title); y++ {
+			for x := pad; x < cardWidth-pad; x++ {
+				if img.RGBAAt(x, y) == want {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	dim := Content{Accent: accent, Title: "Building ABORTED", Dim: true}
+	assert.Positive(t, count(dim, colDim))
+	assert.Zero(t, count(dim, colTitle), "a dim card has no strong title")
+	dim.Dim = false
+	assert.Zero(t, count(dim, colDim))
+	assert.Positive(t, count(dim, colTitle))
+}
+
 func TestWorkWithNoKnownEndShowsBlocksAlongTheBottom(t *testing.T) {
 	f := fonts(t, 1)
 	k := Layout(Content{Accent: accent, Title: "Working", Bar: &Bar{}}, f, false)

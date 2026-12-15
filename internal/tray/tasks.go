@@ -20,13 +20,16 @@ func stays(a alert.Alert) bool {
 	if a.Severity == alert.Page {
 		return true
 	}
-	return a.Severity == alert.Banner && !a.NotifiedAt.IsZero() && (a.Progress != nil || len(a.Choices) > 0)
+	return a.Severity == alert.Banner && !a.NotifiedAt.IsZero() && (a.Runs() || len(a.Choices) > 0)
 }
 
 // bar draws the progress as text, for a menu that shows only a title.
 func bar(p alert.Progress) string {
 	pct, ok := p.Percent()
-	if !ok {
+	switch {
+	case p.Ended:
+		return "■"
+	case !ok:
 		return "⏳"
 	}
 	full := pct * barCells / 100
@@ -46,7 +49,7 @@ func taskLabel(tasks []alert.Alert) string {
 	return strconv.Itoa(pct)
 }
 
-// taskItems lists the work that runs, above the alerts.
+// taskItems lists the work, above the alerts. The caller puts the work that runs first.
 func (t *Tray) taskItems(tasks []alert.Alert) []MenuItem {
 	if len(tasks) == 0 {
 		return nil
@@ -73,7 +76,7 @@ func (t *Tray) taskItems(tasks []alert.Alert) []MenuItem {
 		items = append(items, MenuItem{Title: bar(*a.Progress) + "  " + trim(a.Title, 50), Children: sub})
 	}
 	if extra := len(tasks) - len(shown); extra > 0 {
-		items = append(items, MenuItem{Title: fmt.Sprintf("… and %d more in progress (beacon list)", extra), Disabled: true})
+		items = append(items, MenuItem{Title: fmt.Sprintf("… and %d more (beacon list)", extra), Disabled: true})
 	}
 	return items
 }

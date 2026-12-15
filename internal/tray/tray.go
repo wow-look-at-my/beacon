@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -336,7 +337,7 @@ func (t *Tray) menu(v view) []MenuItem {
 	if !v.paused.IsZero() {
 		items = append(items, MenuItem{Title: "Notifications paused until " + v.paused.Local().Format("15:04"), Disabled: true})
 	}
-	items = append(items, t.taskItems(v.tasks)...)
+	items = append(items, t.taskItems(slices.Concat(v.tasks, v.ended))...)
 	now := t.now()
 	shown := v.active
 	if len(shown) > MaxMenuAlerts {

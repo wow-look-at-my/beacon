@@ -32,6 +32,27 @@ func TestBarAndTaskLabel(t *testing.T) {
 	assert.Equal(t, "1 firing · 1 in progress", v.summary())
 }
 
+func TestWorkThatIsOverLeavesTheIconAndTheCount(t *testing.T) {
+	assert.Equal(t, "■", bar(alert.Progress{Ended: true}))
+	over := alert.Alert{Severity: alert.Banner, NotifiedAt: time.Now(), Progress: &alert.Progress{Ended: true}}
+	assert.False(t, stays(over), "the card of work that is over goes by itself, so a reconnect does not pop it again")
+	over.Progress = &alert.Progress{}
+	assert.True(t, stays(over))
+
+	r := newRig(t)
+	ctx := context.Background()
+	_, err := r.c.Emit(ctx, alert.EmitSpec{Key: "build", Title: "Building the app", Severity: alert.Badge, Progress: &alert.Progress{Total: 40}})
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return strings.Contains(r.ui.tip(), "1 in progress") }, 5*time.Second, 10*time.Millisecond)
+
+	_, err = r.c.Emit(ctx, alert.EmitSpec{Key: "build", Title: "Building the app ABORTED", Severity: alert.Badge, Progress: &alert.Progress{Ended: true}})
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return strings.Contains(r.ui.tip(), "All clear") }, 5*time.Second, 10*time.Millisecond, "work that is over is not in progress and not firing")
+	require.NotNil(t, r.ui.find("■  Building the app ABORTED"), "the menu still lists it")
+	r.ui.find("Dismiss").OnClick()
+	require.Eventually(t, func() bool { return r.ui.find("■  Building the app ABORTED") == nil }, 5*time.Second, 10*time.Millisecond)
+}
+
 func TestTrayShowsWorkApartFromAlerts(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()

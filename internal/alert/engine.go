@@ -136,7 +136,8 @@ func (e *Engine) notifyIfDue(a *Alert, now time.Time) {
 	if a.State != Firing || a.Severity < Banner {
 		return
 	}
-	due := a.NotifiedAt.IsZero() || (a.Repeat > 0 && now.Sub(a.NotifiedAt) >= a.Repeat)
+	// Work that is over pops one time and does not repeat.
+	due := a.NotifiedAt.IsZero() || (a.Repeat > 0 && !a.Ended() && now.Sub(a.NotifiedAt) >= a.Repeat)
 	if !due || !e.canPop(a, now) {
 		return
 	}
@@ -211,7 +212,7 @@ func (e *Engine) ObserveCheck(source string, results []RuleResult, now time.Time
 			case changed:
 				e.send(EvUpdate, a, now, "changed")
 			case moved:
-				e.send(EvUpdate, a, now, NoteProgress)
+				e.send(EvUpdate, a, now, progressNote(a))
 			}
 			e.notifyIfDue(a, now)
 		}
@@ -316,7 +317,7 @@ func (e *Engine) Emit(s EmitSpec, now time.Time) (Alert, error) {
 	case changed:
 		e.send(EvUpdate, a, now, "changed")
 	case moved:
-		e.send(EvUpdate, a, now, NoteProgress)
+		e.send(EvUpdate, a, now, progressNote(a))
 	}
 	e.notifyIfDue(a, now)
 	return *a, nil

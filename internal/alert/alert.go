@@ -87,7 +87,7 @@ type Alert struct {
 	Choices []string `json:"choices,omitempty"`
 	Answer  string   `json:"answer,omitempty"`
 
-	// Progress marks the alert as work that runs. A tray lists it apart from the alerts, with a bar, until it resolves.
+	// Progress marks the alert as work. A tray lists it apart from the alerts, with a bar while it runs, until it resolves.
 	Progress *Progress `json:"progress,omitempty"`
 
 	// Show is how long the notification of the alert stays on the screen. Zero is the default of its kind.

@@ -70,7 +70,20 @@ A whole JSON number that fits an int64 decodes as int64, so a large ID renders e
 </alert>
 ```
 
-The element renders to a percent (`40%`) or a ratio (`3/10`), in whole numbers. An empty value is work with no known end. A value that does not parse fails the run. Each run of a check and each line of a stream moves the bar. The alert resolves like any other, and the bar goes with it. A rule with no `<progress>` leaves the progress of its alerts alone, so `beacon progress --source <source> --rule <rule> --key <key>` can still move it.
+The element renders to a percent (`40%`) or a ratio (`3/10`), in whole numbers. An empty value is work with no known end.
+
+The value `ended` says the work is over. Use it when the source still lists a job after it stops, to show the result:
+
+```xml
+<alert name="build" over="builds" key="{{ .number }}" severity="banner">
+	<title><value name="name"/> #<value name="number"/> <value name="result"/></title>
+	<progress>{{ if .result }}ended{{ else }}{{ .percent }}%{{ end }}</progress>
+</alert>
+```
+
+The card of work that is over goes dim, counts down and goes by itself. A tray lists the item apart from the work that runs, and does not count it. Work that runs again pops a new card. A value that does not parse fails the run. Each run of a check and each line of a stream moves the bar. The alert resolves like any other, and the bar goes with it.
+
+A rule with no `<progress>` leaves the progress of its alerts alone, so `beacon progress --source <source> --rule <rule> --key <key>` can still move it.
 
 ## Commands
 

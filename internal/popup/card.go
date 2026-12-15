@@ -25,6 +25,8 @@ type Content struct {
 	Body    string
 	Bar     *Bar
 	Buttons []Button
+	// Dim draws the title in a weak color. It marks a card for something that is over.
+	Dim bool
 }
 
 // Bar is how far work is. Known is false for work whose end is not known.
@@ -67,6 +69,7 @@ var (
 	colBorder = color.RGBA{0x3c, 0x3e, 0x45, 0xff}
 	colTitle  = color.RGBA{0xf2, 0xf2, 0xf2, 0xff}
 	colBody   = color.RGBA{0xe4, 0xe6, 0xea, 0xff}
+	colDim    = color.RGBA{0x9a, 0x9d, 0xa6, 0xff}
 	colTrack  = color.RGBA{0x3c, 0x3e, 0x45, 0xff}
 	colButton = color.RGBA{0x2f, 0x31, 0x38, 0xff}
 	colHover  = color.RGBA{0x4a, 0x4d, 0x57, 0xff}
@@ -299,7 +302,11 @@ func (k *Card) Draw(hover int, see bool, left float64) *image.RGBA {
 	}
 	x := f.px(pad)
 
-	text(img, f.title, x, k.titleY, k.title, colTitle)
+	title := colTitle
+	if k.c.Dim {
+		title = colDim
+	}
+	text(img, f.title, x, k.titleY, k.title, title)
 	text(img, f.body, k.notePos.X, k.notePos.Y, k.note, colBody)
 	for i, line := range k.body {
 		text(img, f.body, x, k.bodyY+i*lineHeight(f.body), line, colBody)

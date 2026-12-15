@@ -4,6 +4,7 @@ package tray
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,9 +19,11 @@ type view struct {
 	paused    time.Time
 	active    []alert.Alert
 	tasks     []alert.Alert
-	firing    int
-	acked     int
-	top       alert.Severity
+	// ended is the work that is over. It changes no icon and no count.
+	ended  []alert.Alert
+	firing int
+	acked  int
+	top    alert.Severity
 }
 
 func (t *Tray) view() view {
@@ -33,6 +36,10 @@ func (t *Tray) view() view {
 	}
 	for _, a := range t.alerts {
 		if !a.Active() || a.Severity == alert.Log {
+			continue
+		}
+		if a.Ended() {
+			v.ended = append(v.ended, a)
 			continue
 		}
 		if a.Progress != nil {
@@ -51,6 +58,7 @@ func (t *Tray) view() view {
 	}
 	alert.Sort(v.active)
 	alert.Sort(v.tasks)
+	alert.Sort(v.ended)
 	return v
 }
 
@@ -60,8 +68,8 @@ func (v view) key() string {
 	for _, a := range v.active {
 		fmt.Fprintf(&b, "%s,%s,%s,%s,%d,%s,%q;", a.ID, a.State, a.Severity, a.Title, a.SilencedUntil.Unix(), a.URL, a.Choices)
 	}
-	for _, a := range v.tasks {
-		fmt.Fprintf(&b, "%s,%s,%s,%s,%d;", a.ID, a.Title, a.Body, a.URL, *a.Progress)
+	for _, a := range slices.Concat(v.tasks, v.ended) {
+		fmt.Fprintf(&b, "%s,%s,%s,%s,%v;", a.ID, a.Title, a.Body, a.URL, *a.Progress)
 	}
 	return b.String()
 }

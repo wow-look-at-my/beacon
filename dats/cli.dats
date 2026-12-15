@@ -165,9 +165,12 @@ tests:
 			- "Building the app [12/40 (30%)]"
 			- "emit/event/build firing 80%"
 			- "linking shown: 1"
+			- "emit/event/build firing ended"
+			- "Building the app ABORTED [ended]"
+			- "ended expires: 1"
 			- "emit/event/build resolved"
 			- "no alerts"
-			- "history rows: 4"
+			- "history rows: 5"
 			- "no title status: 1"
 			- "a new alert needs a title"
 

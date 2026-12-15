@@ -11,11 +11,21 @@ import (
 )
 
 // Progress says how far a piece of work is. A zero Total means the end is
-// not known.
+// not known. Ended means the work is over, with any result.
 type Progress struct {
 	Done  int64 `json:"done"`
 	Total int64 `json:"total,omitempty"`
+	Ended bool  `json:"ended,omitempty"`
 }
+
+// EndedValue is the progress value of work that is over.
+const EndedValue = "ended"
+
+// Runs reports whether the alert is work that still runs.
+func (a *Alert) Runs() bool { return a.Progress != nil && !a.Progress.Ended }
+
+// Ended reports whether the alert is work that is over.
+func (a *Alert) Ended() bool { return a.Progress != nil && a.Progress.Ended }
 
 // NoteProgress is the note of an update that moved the progress and changed nothing else.
 const NoteProgress = "progress"
@@ -33,7 +43,7 @@ func (p Progress) check() error {
 // Percent returns the whole percent that is done. It reports false when the
 // end is not known.
 func (p Progress) Percent() (int, bool) {
-	if p.Total <= 0 {
+	if p.Total <= 0 || p.Ended {
 		return 0, false
 	}
 	return int(p.Done * 100 / p.Total), true
@@ -42,6 +52,8 @@ func (p Progress) Percent() (int, bool) {
 func (p Progress) String() string {
 	pct, ok := p.Percent()
 	switch {
+	case p.Ended:
+		return EndedValue
 	case !ok:
 		return "in progress"
 	case p.Total == 100:
@@ -50,8 +62,8 @@ func (p Progress) String() string {
 	return fmt.Sprintf("%d/%d (%d%%)", p.Done, p.Total, pct)
 }
 
-// ParseProgress reads "40%" or "3/10". An empty string is work with no known
-// end.
+// ParseProgress reads "40%", "3/10" or "ended". An empty string is work with
+// no known end.
 func ParseProgress(s string) (Progress, error) {
 	s = strings.TrimSpace(s)
 	var p Progress
@@ -60,6 +72,8 @@ func ParseProgress(s string) (Progress, error) {
 	switch {
 	case s == "":
 		return p, nil
+	case strings.EqualFold(s, EndedValue):
+		return Progress{Ended: true}, nil
 	case isRatio:
 		if p.Done, err = strconv.ParseInt(strings.TrimSpace(done), 10, 64); err == nil {
 			p.Total, err = strconv.ParseInt(strings.TrimSpace(total), 10, 64)
@@ -75,15 +89,30 @@ func ParseProgress(s string) (Progress, error) {
 		err = p.check()
 	}
 	if err != nil {
-		return Progress{}, fmt.Errorf("%w: %q (want a percent such as 40%%, or a ratio such as 3/10)", ErrBadProgress, s)
+		return Progress{}, fmt.Errorf("%w: %q (want a percent such as 40%%, a ratio such as 3/10, or %s)", ErrBadProgress, s, EndedValue)
 	}
 	return p, nil
 }
 
+// NoteEnded is the note of an update that says the work is over.
+const NoteEnded = "ended"
+
+// progressNote is the note of an update that moved the progress of a.
+func progressNote(a *Alert) string {
+	if a.Ended() {
+		return NoteEnded
+	}
+	return NoteProgress
+}
+
 // setProgress copies p to the alert and reports whether the progress moved.
+// Work that was over and runs again is due a new pop.
 func setProgress(a *Alert, p *Progress) bool {
 	if (a.Progress == nil) == (p == nil) && (p == nil || *a.Progress == *p) {
 		return false
+	}
+	if a.Ended() && p != nil && !p.Ended {
+		a.NotifiedAt = time.Time{}
 	}
 	a.Progress = nil
 	if p != nil {
@@ -108,8 +137,13 @@ func (e *Engine) advance(id string, s EmitSpec, now time.Time) (Alert, error) {
 		a.Body = s.Body
 		note = "changed"
 	}
-	if setProgress(a, s.Progress) || note != NoteProgress {
+	moved := setProgress(a, s.Progress)
+	if moved && note == NoteProgress {
+		note = progressNote(a)
+	}
+	if moved || note != NoteProgress {
 		e.send(EvUpdate, a, now, note)
 	}
+	e.notifyIfDue(a, now)
 	return *a, nil
 }

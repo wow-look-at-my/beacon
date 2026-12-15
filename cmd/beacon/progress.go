@@ -1,3 +1,5 @@
+// progress.go holds endedTTL.
+
 package main
 
 import (
@@ -22,6 +24,9 @@ var progressFlags struct {
 	done     bool
 }
 
+// endedTTL is the lifetime of work that is over, when the caller gives no --ttl.
+const endedTTL = time.Hour
+
 var progressCmd = &cobra.Command{
 	Use:   "progress [title...]",
 	Short: "Show work that runs, with a bar, until it is done",
@@ -38,7 +43,13 @@ moves the bar and keeps the rest.
   beacon progress --key build --done
 
 With no --value, the item shows work whose end is not known. Give --ttl on
-each call, and the item goes away by itself when the calls stop.`,
+each call, and the item goes away by itself when the calls stop.
+
+--value ended says the work is over and keeps the item, to show a result. The
+card goes dim, stays a short time and then goes. The item stays in the tray
+menu, apart from the work that runs, for --ttl (default 1h).
+
+  beacon progress --key build --value ended "Build failed"`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		f := progressFlags
 		if f.key == "" {
@@ -57,6 +68,9 @@ each call, and the item goes away by itself when the calls stop.`,
 			spec.Severity, spec.Progress = sev, &p
 			spec.Title = strings.TrimSpace(strings.Join(args, " "))
 			spec.Body, spec.URL, spec.TTL = f.body, f.url, f.ttl
+			if p.Ended && spec.TTL == 0 {
+				spec.TTL = endedTTL
+			}
 			if spec.Origin, err = os.Hostname(); err != nil {
 				spec.Origin = ""
 			}
@@ -83,13 +97,13 @@ each call, and the item goes away by itself when the calls stop.`,
 func init() {
 	fl := progressCmd.Flags()
 	fl.StringVarP(&progressFlags.key, "key", "k", "", "item key; the same key updates one item")
-	fl.StringVarP(&progressFlags.value, "value", "v", "", "how far the work is: a percent (40%) or a ratio (12/40)")
+	fl.StringVarP(&progressFlags.value, "value", "v", "", "how far the work is: a percent (40%), a ratio (12/40), or ended")
 	fl.BoolVar(&progressFlags.done, "done", false, "the work is over: remove the item")
 	fl.StringVar(&progressFlags.source, "source", "emit", "source name, the first part of the alert ID")
 	fl.StringVar(&progressFlags.rule, "rule", "event", "rule name, the middle part of the alert ID")
 	fl.StringVarP(&progressFlags.severity, "severity", "s", "banner", "log, badge, banner or page; badge shows no card")
 	fl.StringVarP(&progressFlags.body, "body", "b", "", "a line under the title, such as the current step")
 	fl.StringVarP(&progressFlags.url, "url", "u", "", "link that Open goes to")
-	fl.DurationVar(&progressFlags.ttl, "ttl", 0, "remove the item when no call comes for this long (default never)")
+	fl.DurationVar(&progressFlags.ttl, "ttl", 0, "remove the item when no call comes for this long (default never; 1h for --value ended)")
 	rootCmd.AddCommand(progressCmd)
 }

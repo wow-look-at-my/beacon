@@ -43,6 +43,20 @@ func TestCardForEachKindOfAlert(t *testing.T) {
 	assert.Equal(t, &popup.Bar{}, c.Bar)
 	assert.Empty(t, c.Note, "work with no known end has no note")
 
+	over := alert.Alert{Title: "Building ABORTED", Body: "3m left · step 4", Severity: alert.Banner, Progress: &alert.Progress{Done: 12, Total: 40, Ended: true}}
+	c = cardFor(over)
+	assert.True(t, c.Dim, "work that is over has a dim card")
+	assert.Nil(t, c.Bar, "work that is over has no bar")
+	assert.Empty(t, c.Note)
+	assert.Equal(t, over.Body, c.Body)
+	assert.Empty(t, c.Buttons)
+	assert.Equal(t, BannerTime, cardTime(over), "the card of work that is over goes by itself")
+	over.Severity = alert.Page
+	assert.Equal(t, BannerTime, cardTime(over), "also at page severity")
+	over.Show = time.Minute
+	assert.Equal(t, time.Minute, cardTime(over), "a show time wins")
+	assert.False(t, cardFor(work).Dim)
+
 	sdk := alert.Alert{Title: "unreal-engine-sdk #102", Body: "building · 22m left · UNREAL-ENGINE-SDK/ref=511bda9f", URL: "https://x", Severity: alert.Banner, Progress: &alert.Progress{Total: 100}}
 	c = cardFor(sdk)
 	assert.Equal(t, "22m left · 0%", c.Note, "the time left moves from the body to the title row")

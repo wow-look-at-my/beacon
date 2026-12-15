@@ -67,6 +67,73 @@ func TestProgressItemUpdatesInPlaceUntilResolved(t *testing.T) {
 	assert.Equal(t, Resolved, a.State)
 }
 
+func TestEndedProgressParsesAndPrints(t *testing.T) {
+	for _, in := range []string{"ended", " Ended "} {
+		got, err := ParseProgress(in)
+		require.NoError(t, err, in)
+		assert.Equal(t, Progress{Ended: true}, got, in)
+	}
+	p := Progress{Done: 3, Total: 10, Ended: true}
+	assert.Equal(t, "ended", p.String())
+	_, known := p.Percent()
+	assert.False(t, known, "work that is over has no percent")
+
+	a := Alert{}
+	assert.False(t, a.Runs() || a.Ended(), "an alert with no progress is no work")
+	a.Progress = &Progress{}
+	assert.True(t, a.Runs() && !a.Ended())
+	a.Progress = &Progress{Ended: true}
+	assert.True(t, a.Ended() && !a.Runs())
+}
+
+func TestWorkThatEndsKeepsItsAlertAndPopsAgainWhenItRunsAgain(t *testing.T) {
+	r := &rec{}
+	e := New(r.sink, nil)
+	_, err := e.Emit(EmitSpec{Key: "build", Title: "Building", Severity: Banner, Repeat: time.Minute, Progress: &Progress{Total: 40}}, t0)
+	require.NoError(t, err)
+	require.Equal(t, 1, r.count(EvNotify))
+
+	a, err := e.Emit(EmitSpec{Key: "build", Progress: &Progress{Ended: true}}, t0.Add(time.Second))
+	require.NoError(t, err)
+	assert.Equal(t, Firing, a.State, "work that is over stays until something resolves it")
+	assert.True(t, a.Ended())
+	last := r.events[len(r.events)-1]
+	assert.Equal(t, EvUpdate, last.Kind)
+	assert.Equal(t, NoteEnded, last.Note, "the end is more than a tick: it gets a history row")
+	assert.Equal(t, 1, r.count(EvNotify), "the end of work that is on screen pops nothing new")
+
+	e.Tick(t0.Add(time.Hour))
+	assert.Equal(t, 1, r.count(EvNotify), "work that is over does not repeat")
+
+	a, err = e.Emit(EmitSpec{Key: "build", Progress: &Progress{Done: 1, Total: 40}}, t0.Add(2*time.Hour))
+	require.NoError(t, err)
+	assert.True(t, a.Runs())
+	assert.Equal(t, 2, r.count(EvNotify), "work that runs again pops again, because its card went")
+	assert.Equal(t, NoteProgress, r.events[len(r.events)-2].Note)
+}
+
+func TestACheckCanEndItsWork(t *testing.T) {
+	r := &rec{}
+	e := New(r.sink, nil)
+	rule := Rule{Name: "build", Severity: Banner}
+	run := func(p Progress, title string, at time.Time) {
+		e.ObserveCheck("ci", []RuleResult{{Rule: rule, Instances: []Instance{{Key: "7", Title: title, Progress: &p}}}}, at)
+	}
+	run(Progress{Done: 4, Total: 100}, "build #7", t0)
+	run(Progress{Ended: true}, "build #7 ABORTED", t0.Add(time.Minute))
+	a := e.Snapshot()[0]
+	assert.True(t, a.Ended())
+	assert.Equal(t, Firing, a.State)
+	assert.Equal(t, 1, r.count(EvNotify))
+	before := len(r.events)
+	run(Progress{Ended: true}, "build #7 ABORTED", t0.Add(2*time.Minute))
+	assert.Len(t, r.events, before, "a run that changes nothing sends nothing, so the card keeps its countdown")
+
+	e2 := New(r.sink, nil)
+	e2.ObserveCheck("ci", []RuleResult{{Rule: rule, Instances: []Instance{{Key: "8", Title: "build #8 FAILURE", Progress: &Progress{Ended: true}}}}}, t0)
+	assert.Equal(t, 2, r.count(EvNotify), "work that is first seen over pops one time")
+}
+
 func TestProgressNeedsATitleFirstAndAValidValue(t *testing.T) {
 	e := New(nil, nil)
 	_, err := e.Emit(EmitSpec{Key: "build", Progress: &Progress{Done: 1, Total: 2}}, t0)
