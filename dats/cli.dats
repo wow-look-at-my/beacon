@@ -168,9 +168,10 @@ tests:
 			- "emit/event/build firing ended"
 			- "Building the app ABORTED [ended]"
 			- "ended expires: 1"
+			- "emit/event/build firing succeeded"
 			- "emit/event/build resolved"
 			- "no alerts"
-			- "history rows: 5"
+			- "history rows: 6"
 			- "no title status: 1"
 			- "a new alert needs a title"
 

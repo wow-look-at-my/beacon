@@ -10,9 +10,8 @@ import (
 	"time"
 )
 
-// Progress says how far a piece of work is. A zero Total means the end is
-// not known. Ended means the work is over. Result says how it ended: empty
-// when nobody said, else Succeeded or Failed.
+// Progress says how far a piece of work is. A zero Total means the end is not
+// known. Ended means the work is over.
 type Progress struct {
 	Done   int64  `json:"done"`
 	Total  int64  `json:"total,omitempty"`

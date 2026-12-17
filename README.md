@@ -48,6 +48,8 @@ beacon progress --key build --value ended "Build failed"
 
 `--value ended` keeps the item to show a result. Its card goes dim, counts down and goes by itself. The tray no longer counts it as in progress.
 
+Say how it ended and the card takes that color: `--value succeeded` is green, `--value failed` is red with a strong title. Plain `ended` is grey. The severity gives no color to work that is over.
+
 ## Show a message for a moment
 
 ```bash
