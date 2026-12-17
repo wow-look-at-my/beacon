@@ -17,10 +17,11 @@ echo "linking shown: $("$B" list --json | grep -c '"body": "linking"')"
 "$B" progress --key build --value ended "Building the app ABORTED"
 "$B" list
 echo "ended expires: $("$B" list --json | grep -c '"expires_at"')"
+"$B" progress --key build --value succeeded
 "$B" progress --key build --done
 "$B" list
 
-# A tick writes no history row. The rows are the start, its pop, the new body, the ended state and the end.
+# A tick writes no history row. The rows are the start, its pop, the new body, the ended state, the result and the end.
 echo "history rows: $("$B" history build | grep -c 'emit/event/build')"
 
 st=0

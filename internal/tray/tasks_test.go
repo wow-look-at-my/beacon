@@ -34,6 +34,8 @@ func TestBarAndTaskLabel(t *testing.T) {
 
 func TestWorkThatIsOverLeavesTheIconAndTheCount(t *testing.T) {
 	assert.Equal(t, "■", bar(alert.Progress{Ended: true}))
+	assert.Equal(t, "✔", bar(alert.Progress{Ended: true, Result: alert.Succeeded}))
+	assert.Equal(t, "✖", bar(alert.Progress{Ended: true, Result: alert.Failed}))
 	over := alert.Alert{Severity: alert.Banner, NotifiedAt: time.Now(), Progress: &alert.Progress{Ended: true}}
 	assert.False(t, stays(over), "the card of work that is over goes by itself, so a reconnect does not pop it again")
 	over.Progress = &alert.Progress{}

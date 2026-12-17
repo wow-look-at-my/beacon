@@ -21,6 +21,13 @@ var ownAccent = map[alert.Severity]color.RGBA{
 	alert.Log:    {0x7a, 0x7a, 0x7a, 0xff},
 }
 
+// endedAccent is the color of work that is over, by its result. The empty result is work that gave none.
+var endedAccent = map[string]color.RGBA{
+	"":              {0x7a, 0x7a, 0x7a, 0xff},
+	alert.Succeeded: {0x2e, 0xa0, 0x43, 0xff},
+	alert.Failed:    {0xd9, 0x2d, 0x20, 0xff},
+}
+
 // ownNotifier shows alerts as cards that beacon draws itself.
 type ownNotifier struct {
 	d       *popup.Display
@@ -76,7 +83,9 @@ func timeLeft(body string) (left []string, rest string) {
 func cardFor(a alert.Alert) popup.Content {
 	c := popup.Content{Accent: ownAccent[a.Severity], Title: a.Title, Body: a.Body}
 	if p := a.Progress; p != nil && p.Ended {
-		c.Dim = true
+		// The color of work that is over says how it ended, not how loud the alert is.
+		c.Accent = endedAccent[p.Result]
+		c.Dim = p.Result != alert.Failed
 	} else if p != nil {
 		pct, known := p.Percent()
 		c.Bar = &popup.Bar{Fraction: float64(pct) / 100, Known: known}

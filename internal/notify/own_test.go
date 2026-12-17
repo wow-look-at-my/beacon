@@ -51,8 +51,19 @@ func TestCardForEachKindOfAlert(t *testing.T) {
 	assert.Equal(t, over.Body, c.Body)
 	assert.Empty(t, c.Buttons)
 	assert.Equal(t, BannerTime, cardTime(over), "the card of work that is over goes by itself")
+	assert.Equal(t, endedAccent[""], c.Accent, "work that is over does not take the color of its severity")
 	over.Severity = alert.Page
 	assert.Equal(t, BannerTime, cardTime(over), "also at page severity")
+	assert.Equal(t, endedAccent[""], cardFor(over).Accent)
+	over.Progress = &alert.Progress{Ended: true, Result: alert.Succeeded}
+	c = cardFor(over)
+	assert.Equal(t, endedAccent[alert.Succeeded], c.Accent, "work that succeeded is green")
+	assert.True(t, c.Dim)
+	over.Progress = &alert.Progress{Ended: true, Result: alert.Failed}
+	c = cardFor(over)
+	assert.Equal(t, endedAccent[alert.Failed], c.Accent, "work that failed is red")
+	assert.False(t, c.Dim, "work that failed keeps a strong title")
+	assert.NotEqual(t, endedAccent[alert.Succeeded], ownAccent[alert.Banner])
 	over.Show = time.Minute
 	assert.Equal(t, time.Minute, cardTime(over), "a show time wins")
 	assert.False(t, cardFor(work).Dim)

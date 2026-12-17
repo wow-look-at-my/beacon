@@ -10,16 +10,23 @@ import (
 	"time"
 )
 
-// Progress says how far a piece of work is. A zero Total means the end is
-// not known. Ended means the work is over, with any result.
+// Progress says how far a piece of work is. A zero Total means the end is not
+// known. Ended means the work is over.
 type Progress struct {
-	Done  int64 `json:"done"`
-	Total int64 `json:"total,omitempty"`
-	Ended bool  `json:"ended,omitempty"`
+	Done   int64  `json:"done"`
+	Total  int64  `json:"total,omitempty"`
+	Ended  bool   `json:"ended,omitempty"`
+	Result string `json:"result,omitempty"`
 }
 
-// EndedValue is the progress value of work that is over.
+// EndedValue is the progress value of work that is over, with no result given.
 const EndedValue = "ended"
+
+// The results of work that is over. Each is also a progress value.
+const (
+	Succeeded = "succeeded"
+	Failed    = "failed"
+)
 
 // Runs reports whether the alert is work that still runs.
 func (a *Alert) Runs() bool { return a.Progress != nil && !a.Progress.Ended }
@@ -37,6 +44,13 @@ func (p Progress) check() error {
 	if p.Done < 0 || p.Total < 0 || (p.Total > 0 && p.Done > p.Total) {
 		return fmt.Errorf("%w: %d of %d", ErrBadProgress, p.Done, p.Total)
 	}
+	switch {
+	case p.Result == "":
+	case !p.Ended:
+		return fmt.Errorf("%w: result %q on work that is not over", ErrBadProgress, p.Result)
+	case p.Result != Succeeded && p.Result != Failed:
+		return fmt.Errorf("%w: result %q (want %s or %s)", ErrBadProgress, p.Result, Succeeded, Failed)
+	}
 	return nil
 }
 
@@ -52,6 +66,8 @@ func (p Progress) Percent() (int, bool) {
 func (p Progress) String() string {
 	pct, ok := p.Percent()
 	switch {
+	case p.Ended && p.Result != "":
+		return p.Result
 	case p.Ended:
 		return EndedValue
 	case !ok:
@@ -62,8 +78,8 @@ func (p Progress) String() string {
 	return fmt.Sprintf("%d/%d (%d%%)", p.Done, p.Total, pct)
 }
 
-// ParseProgress reads "40%", "3/10" or "ended". An empty string is work with
-// no known end.
+// ParseProgress reads "40%", "3/10", "ended", "succeeded" or "failed". An
+// empty string is work with no known end.
 func ParseProgress(s string) (Progress, error) {
 	s = strings.TrimSpace(s)
 	var p Progress
@@ -74,6 +90,8 @@ func ParseProgress(s string) (Progress, error) {
 		return p, nil
 	case strings.EqualFold(s, EndedValue):
 		return Progress{Ended: true}, nil
+	case strings.EqualFold(s, Succeeded), strings.EqualFold(s, Failed):
+		return Progress{Ended: true, Result: strings.ToLower(s)}, nil
 	case isRatio:
 		if p.Done, err = strconv.ParseInt(strings.TrimSpace(done), 10, 64); err == nil {
 			p.Total, err = strconv.ParseInt(strings.TrimSpace(total), 10, 64)
@@ -89,7 +107,7 @@ func ParseProgress(s string) (Progress, error) {
 		err = p.check()
 	}
 	if err != nil {
-		return Progress{}, fmt.Errorf("%w: %q (want a percent such as 40%%, a ratio such as 3/10, or %s)", ErrBadProgress, s, EndedValue)
+		return Progress{}, fmt.Errorf("%w: %q (want a percent such as 40%%, a ratio such as 3/10, or %s, %s or %s)", ErrBadProgress, s, EndedValue, Succeeded, Failed)
 	}
 	return p, nil
 }

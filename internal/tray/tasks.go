@@ -27,6 +27,10 @@ func stays(a alert.Alert) bool {
 func bar(p alert.Progress) string {
 	pct, ok := p.Percent()
 	switch {
+	case p.Result == alert.Succeeded:
+		return "✔"
+	case p.Result == alert.Failed:
+		return "✖"
 	case p.Ended:
 		return "■"
 	case !ok:

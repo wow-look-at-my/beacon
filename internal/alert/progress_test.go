@@ -73,6 +73,17 @@ func TestEndedProgressParsesAndPrints(t *testing.T) {
 		require.NoError(t, err, in)
 		assert.Equal(t, Progress{Ended: true}, got, in)
 	}
+	for in, want := range map[string]string{"succeeded": Succeeded, " FAILED ": Failed} {
+		got, err := ParseProgress(in)
+		require.NoError(t, err, in)
+		assert.Equal(t, Progress{Ended: true, Result: want}, got, in)
+		assert.Equal(t, want, got.String())
+	}
+	require.ErrorIs(t, Progress{Result: Failed}.check(), ErrBadProgress, "work that runs has no result")
+	require.ErrorIs(t, Progress{Ended: true, Result: "meh"}.check(), ErrBadProgress)
+	_, err := New(nil, nil).Emit(EmitSpec{Key: "k", Title: "t", Progress: &Progress{Result: Succeeded}}, t0)
+	require.ErrorIs(t, err, ErrBadProgress)
+
 	p := Progress{Done: 3, Total: 10, Ended: true}
 	assert.Equal(t, "ended", p.String())
 	_, known := p.Percent()

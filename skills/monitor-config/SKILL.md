@@ -72,12 +72,20 @@ A whole JSON number that fits an int64 decodes as int64, so a large ID renders e
 
 The element renders to a percent (`40%`) or a ratio (`3/10`), in whole numbers. An empty value is work with no known end.
 
-The value `ended` says the work is over. Use it when the source still lists a job after it stops, to show the result:
+A word in place of the number says that the work is over:
+
+| Value | Meaning | Card |
+| --- | --- | --- |
+| `succeeded` | the work is over and it went well | green |
+| `failed` | the work is over and it went wrong | red, strong title |
+| `ended` | the work is over, no result given | grey |
+
+The severity gives no color to work that is over. Use these values when the source still lists a job after it stops, to show the result:
 
 ```xml
 <alert name="build" over="builds" key="{{ .number }}" severity="banner">
 	<title><value name="name"/> #<value name="number"/> <value name="result"/></title>
-	<progress>{{ if .result }}ended{{ else }}{{ .percent }}%{{ end }}</progress>
+	<progress>{{ if eq .result "SUCCESS" }}succeeded{{ else if eq .result "FAILURE" }}failed{{ else if .result }}ended{{ else }}{{ .percent }}%{{ end }}</progress>
 </alert>
 ```
 
