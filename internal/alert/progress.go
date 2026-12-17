@@ -11,15 +11,23 @@ import (
 )
 
 // Progress says how far a piece of work is. A zero Total means the end is
-// not known. Ended means the work is over, with any result.
+// not known. Ended means the work is over. Result says how it ended: empty
+// when nobody said, else Succeeded or Failed.
 type Progress struct {
-	Done  int64 `json:"done"`
-	Total int64 `json:"total,omitempty"`
-	Ended bool  `json:"ended,omitempty"`
+	Done   int64  `json:"done"`
+	Total  int64  `json:"total,omitempty"`
+	Ended  bool   `json:"ended,omitempty"`
+	Result string `json:"result,omitempty"`
 }
 
-// EndedValue is the progress value of work that is over.
+// EndedValue is the progress value of work that is over, with no result given.
 const EndedValue = "ended"
+
+// The results of work that is over. Each is also a progress value.
+const (
+	Succeeded = "succeeded"
+	Failed    = "failed"
+)
 
 // Runs reports whether the alert is work that still runs.
 func (a *Alert) Runs() bool { return a.Progress != nil && !a.Progress.Ended }
@@ -37,6 +45,13 @@ func (p Progress) check() error {
 	if p.Done < 0 || p.Total < 0 || (p.Total > 0 && p.Done > p.Total) {
 		return fmt.Errorf("%w: %d of %d", ErrBadProgress, p.Done, p.Total)
 	}
+	switch {
+	case p.Result == "":
+	case !p.Ended:
+		return fmt.Errorf("%w: result %q on work that is not over", ErrBadProgress, p.Result)
+	case p.Result != Succeeded && p.Result != Failed:
+		return fmt.Errorf("%w: result %q (want %s or %s)", ErrBadProgress, p.Result, Succeeded, Failed)
+	}
 	return nil
 }
 
@@ -52,6 +67,8 @@ func (p Progress) Percent() (int, bool) {
 func (p Progress) String() string {
 	pct, ok := p.Percent()
 	switch {
+	case p.Ended && p.Result != "":
+		return p.Result
 	case p.Ended:
 		return EndedValue
 	case !ok:
