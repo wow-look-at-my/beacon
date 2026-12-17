@@ -79,8 +79,8 @@ func (p Progress) String() string {
 	return fmt.Sprintf("%d/%d (%d%%)", p.Done, p.Total, pct)
 }
 
-// ParseProgress reads "40%", "3/10" or "ended". An empty string is work with
-// no known end.
+// ParseProgress reads "40%", "3/10", "ended", "succeeded" or "failed". An
+// empty string is work with no known end.
 func ParseProgress(s string) (Progress, error) {
 	s = strings.TrimSpace(s)
 	var p Progress
@@ -91,6 +91,8 @@ func ParseProgress(s string) (Progress, error) {
 		return p, nil
 	case strings.EqualFold(s, EndedValue):
 		return Progress{Ended: true}, nil
+	case strings.EqualFold(s, Succeeded), strings.EqualFold(s, Failed):
+		return Progress{Ended: true, Result: strings.ToLower(s)}, nil
 	case isRatio:
 		if p.Done, err = strconv.ParseInt(strings.TrimSpace(done), 10, 64); err == nil {
 			p.Total, err = strconv.ParseInt(strings.TrimSpace(total), 10, 64)
@@ -106,7 +108,7 @@ func ParseProgress(s string) (Progress, error) {
 		err = p.check()
 	}
 	if err != nil {
-		return Progress{}, fmt.Errorf("%w: %q (want a percent such as 40%%, a ratio such as 3/10, or %s)", ErrBadProgress, s, EndedValue)
+		return Progress{}, fmt.Errorf("%w: %q (want a percent such as 40%%, a ratio such as 3/10, or %s, %s or %s)", ErrBadProgress, s, EndedValue, Succeeded, Failed)
 	}
 	return p, nil
 }
