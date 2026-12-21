@@ -103,15 +103,22 @@ func (r *macRig) open(id string) {
 	require.Eventually(r.t, func() bool { return r.isOpen(id) }, 5*time.Second, 10*time.Millisecond, "the card of %s did not open", id)
 }
 
-// The event types of AppKit for the left button.
+// The event types of AppKit for the left and the right button.
 const (
-	nsLeftMouseDown = 1
-	nsLeftMouseUp   = 2
+	nsLeftMouseDown  = 1
+	nsLeftMouseUp    = 2
+	nsRightMouseDown = 3
+	nsRightMouseUp   = 4
 )
 
 // mouse sends one mouse method to the view of a card, with a real NSEvent at
 // a pixel of the card. AppKit sends the same message for a click.
 func (r *macRig) mouse(id, sel string, kind uintptr, at image.Point) {
+	r.mouseWith(id, sel, kind, 0, at)
+}
+
+// mouseWith is mouse with the modifier keys that are down.
+func (r *macRig) mouseWith(id, sel string, kind, flags uintptr, at image.Point) {
 	win := r.win(id)
 	r.d.mu.Lock()
 	high := r.d.cards[id].rect.Dy()
@@ -122,7 +129,7 @@ func (r *macRig) mouse(id, sel string, kind uintptr, at image.Point) {
 	objc.Pool(func() {
 		number, _ := objc.MainSend(win.panel, "windowNumber", nil)
 		ev := objc.SendFloat(objc.Class("NSEvent"), "mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:",
-			[]float64{(float64(at.X) + 0.5) / s, (float64(high-at.Y) - 0.5) / s, 0, pressure}, kind, 0, number, 0, 0, 1)
+			[]float64{(float64(at.X) + 0.5) / s, (float64(high-at.Y) - 0.5) / s, 0, pressure}, kind, flags, number, 0, 0, 1)
 		require.NotZero(r.t, ev, "AppKit made no mouse event")
 		objc.MainSend(win.view, sel, nil, ev)
 	})
@@ -212,8 +219,16 @@ func TestAppKitCardOpensUnderCtrlAndTakesClicks(t *testing.T) {
 	// The first hit is the cross. Then come Allow and Deny.
 	r.click("q", r.hit("q", 1), "mouseDown:", "mouseUp:")
 	assert.Equal(t, Click{ID: "q", Action: "choice:Allow"}, r.next())
-	r.click("q", r.hit("q", 2), "rightMouseDown:", "rightMouseUp:")
-	assert.Equal(t, Click{ID: "q", Action: "choice:Deny"}, r.next(), "Ctrl with a click is the secondary click on a Mac")
+	r.mouseWith("q", "rightMouseDown:", nsRightMouseDown, 0, r.hit("q", 2))
+	r.mouseWith("q", "rightMouseUp:", nsRightMouseUp, 0, r.hit("q", 2))
+	select {
+	case c := <-r.d.Clicks():
+		t.Fatalf("a right click, or a click with two fingers, made a click: %+v", c)
+	case <-time.After(300 * time.Millisecond):
+	}
+	r.mouseWith("q", "mouseDown:", nsLeftMouseDown, objc.ModifierControl, r.hit("q", 2))
+	r.mouseWith("q", "mouseUp:", nsLeftMouseUp, objc.ModifierControl, r.hit("q", 2))
+	assert.Equal(t, Click{ID: "q", Action: "choice:Deny"}, r.next(), "Ctrl with a left click is a click, as on X11")
 	r.click("q", image.Pt(3, full.Size.Y-3), "mouseDown:", "mouseUp:")
 	assert.Equal(t, Click{ID: "q"}, r.next(), "a click beside the buttons is a click on the card")
 

@@ -34,18 +34,15 @@ type CardEvent struct {
 }
 
 // cardSelectors gives the kind of event for each mouse method of the view.
-// Ctrl with a click is the secondary click on a Mac. A card opens under
-// Ctrl. The right button counts as the left one.
+// Only the left button clicks, as on X11. A view with no menu gets Ctrl with
+// a left click as mouseDown:, so that click counts.
 var cardSelectors = map[string]int{
-	"mouseDown:":         CardDown,
-	"rightMouseDown:":    CardDown,
-	"mouseUp:":           CardUp,
-	"rightMouseUp:":      CardUp,
-	"mouseMoved:":        CardMove,
-	"mouseDragged:":      CardMove,
-	"rightMouseDragged:": CardMove,
-	"mouseEntered:":      CardMove,
-	"mouseExited:":       CardLeave,
+	"mouseDown:":    CardDown,
+	"mouseUp:":      CardUp,
+	"mouseMoved:":   CardMove,
+	"mouseDragged:": CardMove,
+	"mouseEntered:": CardMove,
+	"mouseExited:":  CardLeave,
 }
 
 var (
