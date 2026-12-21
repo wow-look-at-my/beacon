@@ -32,10 +32,11 @@ Linux needs a StatusNotifierItem host. On GNOME that is the AppIndicator
 extension. On macOS the icon is a native menu bar item.
 
 --notifier picks how an alert shows. "own" is cards that beacon draws
-itself, in the top right corner of an X display: each card is one window
+itself, in the top right corner of the screen: each card is one window
 of exactly its own size, with a bar for work that runs and a button for
-each choice. "system" is the notifications of the desktop. "auto" is own
-on Linux when an X display answers, and system elsewhere.
+each choice. Linux draws them on an X display, macOS in its own panels.
+"system" is the notifications of the desktop. "auto" is own where beacon
+can draw the cards, and system elsewhere.
 
 The tray follows its own binary. When a new one is in place, as after
 'brew upgrade', the tray checks that it starts and restarts on it in

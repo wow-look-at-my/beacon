@@ -2,6 +2,7 @@ package notify
 
 import (
 	"image"
+	"runtime"
 	"testing"
 	"time"
 
@@ -172,6 +173,12 @@ func TestKinds(t *testing.T) {
 	require.ErrorContains(t, err, `unknown notifier "loud"`)
 
 	t.Setenv("DISPLAY", "")
-	_, err = New(KindOwn)
+	n, err := New(KindOwn)
+	if runtime.GOOS == "darwin" {
+		require.NoError(t, err, "a Mac draws the cards in its own panels and needs no X display")
+		assert.Contains(t, n.Describe(), "panels")
+		require.NoError(t, n.Close())
+		return
+	}
 	require.Error(t, err, "own cards with no X display fail and say so")
 }

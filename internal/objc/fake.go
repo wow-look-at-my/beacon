@@ -357,11 +357,6 @@ func (f *FakeHost) send(self uintptr, sel string, args []uintptr, floats *[4]flo
 		return 0
 	case "isVisible":
 		return o.props["visible"]
-	case "layer":
-		if o.props["layer"] == 0 {
-			o.props["layer"] = f.object("CALayer")
-		}
-		return o.props["layer"]
 	case "clearColor":
 		return f.single("NSColor.clear", "NSColor")
 	case "mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:":
@@ -391,8 +386,11 @@ func (f *FakeHost) send(self uintptr, sel string, args []uintptr, floats *[4]flo
 		return n
 	case "numberWithDouble:":
 		n := f.object("NSNumber")
-		f.objs[n].num = int64(floats[0])
+		f.objs[n].num, f.objs[n].rect[0] = int64(floats[0]), floats[0]
 		return n
+	case "doubleValue":
+		floats[0] = o.rect[0]
+		return 0
 	case "longLongValue":
 		return uintptr(o.num)
 	case "sharedApplication", "systemStatusBar", "mainBundle", "defaultUserNotificationCenter":
@@ -412,6 +410,9 @@ func (f *FakeHost) send(self uintptr, sel string, args []uintptr, floats *[4]flo
 		return item
 	case "initWithTitle:action:keyEquivalent:":
 		o.props["title"], o.props["action"], o.props["enabled"] = args[0], args[1], 1
+		return self
+	case "initWithCGImage:size:":
+		o.props["cgImage"] = args[0]
 		return self
 	case "initWithData:":
 		o.props["data"] = args[0]

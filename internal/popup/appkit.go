@@ -67,6 +67,8 @@ type appkit struct {
 	// screenH is the height of the first screen in points.
 	screenH float64
 	looked  time.Time
+	// probe reads the pointer. A test on a Mac cannot move the real one.
+	probe func() (x, y float64, flags uintptr)
 
 	inputs   chan input
 	done     chan struct{}
@@ -124,7 +126,7 @@ func openAppKit() (*Display, error) {
 	}
 	a := &appkit{
 		class: class, wins: map[winID]*macWin{}, byView: map[objc.ID]winID{},
-		inputs: make(chan input, 256), done: make(chan struct{}), looked: time.Now(),
+		inputs: make(chan input, 256), done: make(chan struct{}), looked: time.Now(), probe: readMouse,
 	}
 	if a.space = cg("CGColorSpaceCreateWithName", srgb); a.space == 0 {
 		return nil, errors.New("CoreGraphics has no sRGB color space")
@@ -396,17 +398,25 @@ func (a *appkit) setInput(w winID, on bool) {
 	onMain(win.panel, "setIgnoresMouseEvents:", ignore)
 }
 
-func (a *appkit) pointer() (image.Point, bool, error) {
-	var at [4]float64
-	var flags uintptr
+// readMouse asks AppKit where the pointer is on the screen, in points, and which modifier keys are down.
+func readMouse() (x, y float64, flags uintptr) {
 	objc.Pool(func() {
 		event := objc.Class("NSEvent")
-		_, at = objc.SendRet(event, "mouseLocation", nil)
+		_, at := objc.SendRet(event, "mouseLocation", nil)
+		x, y = at[0], at[1]
 		flags = objc.Send(event, "modifierFlags")
 	})
+	return x, y, flags
+}
+
+func (a *appkit) pointer() (image.Point, bool, error) {
+	a.mu.Lock()
+	probe := a.probe
+	a.mu.Unlock()
+	x, y, flags := probe()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	p := image.Pt(int(math.Floor(at[0]*a.perPoint)), int(math.Floor((a.screenH-at[1])*a.perPoint)))
+	p := image.Pt(int(math.Floor(x*a.perPoint)), int(math.Floor((a.screenH-y)*a.perPoint)))
 	return p, flags&objc.ModifierControl != 0, nil
 }
 

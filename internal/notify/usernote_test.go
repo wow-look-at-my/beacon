@@ -1,11 +1,8 @@
 package notify
 
 import (
-	"bytes"
 	"errors"
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -15,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/wow-look-at-my/beacon/internal/alert"
 	"github.com/wow-look-at-my/beacon/internal/objc"
+	"github.com/wow-look-at-my/beacon/internal/objc/objctest"
 )
 
 func TestWriteIdentityBundle(t *testing.T) {
@@ -82,28 +80,10 @@ func native(t *testing.T) *userNotifier {
 // nativeChildEnv marks the child process of runNativeChild.
 const nativeChildEnv = "BEACON_NATIVE_NOTIFICATION_CHILD"
 
-// runNativeChild runs TestNativeNotification in a child process first. A
-// fault inside AppKit kills the process with no message, and the test
-// binary with it. The child takes that fault instead, and this test then
-// fails with the crash report that macOS wrote for it.
+// runNativeChild runs TestNativeNotification in a child process first, so a
+// fault inside AppKit fails this test with the crash report of the child.
 func runNativeChild(t *testing.T, mode string) {
-	started := time.Now()
-	cmd := exec.Command("/bin/sh", os.Args[0], "-test.run=^TestNativeNotification$", "-test.v")
-	cmd.Env = append(os.Environ(), nativeChildEnv+"="+mode)
-	var buf bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &buf, &buf
-	require.NoError(t, cmd.Start())
-	pid := cmd.Process.Pid
-	err := cmd.Wait()
-	out := buf.Bytes()
-	if len(out) > 6000 {
-		out = out[:6000]
-	}
-	t.Logf("child process (%s):\n%s", mode, out)
-	if err == nil {
-		return
-	}
-	t.Errorf("the native notification child (%s) died: %v\n%s\n%s\n%s", mode, err, command("sw_vers"), systemLog(pid), crashReport(started))
+	objctest.Child(t, "TestNativeNotification", nativeChildEnv, mode)
 }
 
 // The modes of the child.
@@ -111,53 +91,6 @@ const (
 	childIdentity = "identity"
 	childShow     = "show"
 )
-
-func command(name string, args ...string) string {
-	out, err := exec.Command(name, args...).CombinedOutput()
-	if len(out) > 9000 {
-		out = out[len(out)-9000:]
-	}
-	if err != nil {
-		return fmt.Sprintf("%s: %v\n%s", name, err, out)
-	}
-	return string(out)
-}
-
-// systemLog returns what the process wrote to the macOS log. A fault inside
-// a system framework states its reason there and nowhere else.
-func systemLog(pid int) string {
-	return "system log of the child:\n" + command("/usr/bin/log", "show", "--last", "2m", "--style", "compact",
-		"--predicate", fmt.Sprintf("processID == %d", pid))
-}
-
-// crashReport returns the start of the crash report that macOS wrote after
-// the given time. The system writes it a few seconds after the fault.
-func crashReport(after time.Time) string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "no crash report: " + err.Error()
-	}
-	dir := filepath.Join(home, "Library", "Logs", "DiagnosticReports")
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
-		entries, _ := os.ReadDir(dir)
-		for _, e := range entries {
-			info, err := e.Info()
-			if err != nil || info.ModTime().Before(after) {
-				continue
-			}
-			body, err := os.ReadFile(filepath.Join(dir, e.Name()))
-			if err != nil {
-				continue
-			}
-			if len(body) > 14000 {
-				body = body[:14000]
-			}
-			return "crash report " + e.Name() + ":\n" + string(body)
-		}
-	}
-	entries, _ := os.ReadDir(dir)
-	return fmt.Sprintf("macOS wrote no crash report under %s, which holds %d entries", dir, len(entries))
-}
 
 func TestNativeRegisterFailure(t *testing.T) {
 	if fakeHost == nil {
@@ -181,9 +114,7 @@ func TestNativeNotification(t *testing.T) {
 		}
 	}
 	if mode != "" {
-		// The child dies of an abort with no handler, so macOS writes a crash report for it.
-		_, err := objc.CCall("signal", 6, 0)
-		require.NoError(t, err)
+		require.NoError(t, objctest.ReportAborts())
 	}
 	u := native(t)
 	t.Log(u.Describe())

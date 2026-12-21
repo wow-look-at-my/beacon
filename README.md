@@ -60,17 +60,18 @@ The card stays on the screen for the `--show` time, and a bar along its bottom e
 
 ## Cards
 
-On Linux, beacon draws each alert itself, as a card in the top right corner. It does not use the desktop's notifications.
+beacon draws each alert itself, as a card in the top right corner. The cards are the same on Linux and macOS. It does not use the desktop's notifications.
 
 - A card is one plain window of exactly its own size. It has no frame and no shadow margin, so a click beside it reaches the window under it.
-- A card rests closed: one line with the title, the time left and the percent. Its back is half see-through and a click goes through it. A compositor must run for the see-through back.
+- A card rests closed: one line with the title, the time left and the percent. Its back is half see-through and a click goes through it. On Linux, a compositor must run for the see-through back.
 - Hold Ctrl and point at a card to open it. An open card is solid and shows its body, its buttons and the cross. A click on it opens the link of the alert.
 - The back of a card fills from the left as work runs. It moves in place.
 - A banner card goes away by itself, and so does the dim card of work that is over. A page, a question and work that runs stay until they end. The cross hides a card on this machine only.
 - A card that goes away by itself shows a bar along its bottom edge that runs down. The pointer on the card stops the clock and the bar goes back to full. When the pointer leaves, the card stays one more second.
-- Cards need an X display: Xorg, or XWayland in a Wayland session. `BEACON_SCALE` sets the size when the desktop's DPI is not right.
+- On Linux, cards need an X display: Xorg, or XWayland in a Wayland session. `BEACON_SCALE` sets the size when the desktop's DPI is not right.
+- On macOS, a card is a panel under the menu bar, on every Space. A click on it does not take the keyboard from the application you work in. `BEACON_SCALE` makes the cards larger or smaller.
 
-`beacon tray --notifier system` uses the desktop's notifications in place of cards. macOS always does.
+`beacon tray --notifier system` uses the desktop's notifications in place of cards.
 
 ## Laptop + desktop
 
@@ -98,7 +99,7 @@ Run `beacon --help` for the list and `beacon <command> --help` for each one.
 ## Platform notes
 
 - **Linux:** the tray needs a StatusNotifierItem host. On GNOME, that is the AppIndicator extension (`gnome-extensions enable ubuntu-appindicators@ubuntu.com`). The tray tells you when no host runs. Notifications still work without one.
-- **macOS:** the menu bar item is a native `NSStatusItem`, made in-process with no cgo and no helper. Apple Silicon only. Notifications are native too: beacon posts them itself as `io.pazer.beacon`, and they show under "beacon" in System Settings > Notifications. If macOS does not confirm a notification, beacon says so in its log and uses `terminal-notifier` or `osascript`. A macOS notification has no choice buttons, so answer a question from the menu bar.
+- **macOS:** the menu bar item is a native `NSStatusItem`, made in-process with no cgo and no helper. Apple Silicon only. The cards are native panels, made the same way. With `--notifier system`, beacon posts macOS notifications itself as `io.pazer.beacon`, and they show under "beacon" in System Settings > Notifications. If macOS does not confirm a notification, beacon says so in its log and uses `terminal-notifier` or `osascript`. A macOS notification has no choice buttons, so answer a question from its card or from the menu bar.
 
 ## Docs
 
