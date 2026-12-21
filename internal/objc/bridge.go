@@ -55,6 +55,10 @@ var fn struct {
 	poolPush          uintptr
 	poolPop           uintptr
 	write             uintptr
+
+	// dispatchSyncF sets both words of a call on the main thread.
+	dispatchSyncF uintptr
+	mainQueue     uintptr
 }
 
 // The words that actionStub in call_arm64.s loads.
@@ -75,10 +79,20 @@ var (
 	sels  = map[string]uintptr{}
 )
 
+// ccall is one C call.
+type ccall struct {
+	fn     uintptr
+	ints   [8]uintptr
+	floats [8]float64
+	ret    uintptr
+	stack  uintptr
+}
+
 // Host is the machine under the bridge: where symbols come from and how a C
 // call runs. The real one is the macOS host of the process.
 type Host interface {
 	DL() (dlopen, dlsym, dlerror uintptr, ok bool)
+	// Call takes the float arguments in floats and puts the float results there.
 	Call(fn uintptr, ints *[8]uintptr, floats *[4]float64, stack uintptr) uintptr
 	Darwin() bool
 }
@@ -136,16 +150,27 @@ func giveStack(s uintptr) {
 
 // call runs fn with integer and float arguments on a pooled C stack.
 func call(f uintptr, floats []float64, ints ...uintptr) uintptr {
+	r, _ := callRet(f, floats, ints...)
+	return r
+}
+
+func checkArgs(ints []uintptr, floats []float64) {
 	if len(ints) > 8 || len(floats) > 4 {
 		panic(fmt.Sprintf("objc: %d integer and %d float arguments are more than the bridge passes in registers", len(ints), len(floats)))
 	}
+}
+
+// callRet is call with the float results. They hold a CGFloat, an NSPoint or an NSRect that fn returns.
+func callRet(f uintptr, floats []float64, ints ...uintptr) (uintptr, [4]float64) {
+	checkArgs(ints, floats)
 	var iv [8]uintptr
 	var fv [4]float64
 	copy(iv[:], ints)
 	copy(fv[:], floats)
 	s := takeStack()
 	defer giveStack(s)
-	return host.Call(f, &iv, &fv, s)
+	r := host.Call(f, &iv, &fv, s)
+	return r, fv
 }
 
 // cstring returns s as a NUL-terminated buffer that the pinner holds still.
@@ -169,15 +194,52 @@ func goString(p uintptr) string {
 	return string(unsafe.Slice((*byte)(base), n))
 }
 
+var (
+	symMu sync.Mutex
+	syms  = map[string]uintptr{}
+)
+
 func symbol(name string) (uintptr, error) {
+	symMu.Lock()
+	defer symMu.Unlock()
+	if addr, ok := syms[name]; ok {
+		return addr, nil
+	}
 	var p runtime.Pinner
 	defer p.Unpin()
 	addr := call(fn.dlsym, nil, rtldDefault, cstring(&p, name))
 	if addr == 0 {
 		return 0, fmt.Errorf("objc: the host has no symbol %s", name)
 	}
+	syms[name] = addr
 	return addr, nil
 }
+
+// hostPointer turns a C address into a pointer.
+func hostPointer(p uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&p)) }
+
+func Global(name string) (uintptr, error) {
+	if err := Load(); err != nil {
+		return 0, err
+	}
+	addr, err := symbol(name)
+	if err != nil {
+		return 0, err
+	}
+	return *(*uintptr)(hostPointer(addr)), nil
+}
+
+// Has reports an error for a function that the host does not have.
+func Has(name string) error {
+	if err := Load(); err != nil {
+		return err
+	}
+	_, err := symbol(name)
+	return err
+}
+
+// Bytes is the n bytes of host memory at p.
+func Bytes(p uintptr, n int) []byte { return unsafe.Slice((*byte)(hostPointer(p)), n) }
 
 // Load opens the Objective-C runtime and AppKit. It is safe to call often.
 func Load() error {
@@ -258,6 +320,55 @@ func Send(obj ID, sel string, args ...uintptr) uintptr {
 // some of them.
 func SendFloat(obj ID, sel string, floats []float64, args ...uintptr) uintptr {
 	return call(fn.msgSend, floats, append([]uintptr{obj, Sel(sel)}, args...)...)
+}
+
+// SendRet is SendFloat for a method that returns a CGFloat, an NSPoint or an
+// NSRect. The numbers come back in order.
+func SendRet(obj ID, sel string, floats []float64, args ...uintptr) (uintptr, [4]float64) {
+	return callRet(fn.msgSend, floats, append([]uintptr{obj, Sel(sel)}, args...)...)
+}
+
+var (
+	mainOnce sync.Once
+	mainErr  error
+	nsThread ID
+)
+
+// MainReady finds what MainSend needs. It reports why a call cannot go to the main thread.
+func MainReady() error {
+	mainOnce.Do(func() {
+		if mainErr = Load(); mainErr != nil {
+			return
+		}
+		if fn.dispatchSyncF, mainErr = symbol("dispatch_sync_f"); mainErr != nil {
+			return
+		}
+		// The symbol is the main queue itself, not a pointer to it.
+		if fn.mainQueue, mainErr = symbol("_dispatch_main_q"); mainErr != nil {
+			return
+		}
+		nsThread = Class("NSThread")
+	})
+	return mainErr
+}
+
+// MainSend calls a method on the main thread and waits for it. AppKit takes a
+// window call only there. The main thread must run its loop, or be the
+// caller. Call MainReady first.
+func MainSend(obj ID, sel string, floats []float64, args ...uintptr) (uintptr, [4]float64) {
+	ints := append([]uintptr{obj, Sel(sel)}, args...)
+	if call(fn.msgSend, nil, nsThread, Sel("isMainThread"))&0xff != 0 {
+		return callRet(fn.msgSend, floats, ints...)
+	}
+	checkArgs(ints, floats)
+	c := &ccall{fn: fn.msgSend}
+	copy(c.ints[:], ints)
+	copy(c.floats[:4], floats)
+	var p runtime.Pinner
+	p.Pin(c)
+	defer p.Unpin()
+	call(fn.dispatchSyncF, nil, fn.mainQueue, uintptr(unsafe.Pointer(c)), mainCallStubAddr())
+	return c.ret, [4]float64(c.floats[4:])
 }
 
 // SendLoop calls a method that runs an event loop and may never return. It

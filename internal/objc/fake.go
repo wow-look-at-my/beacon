@@ -22,6 +22,11 @@ type fakeObject struct {
 	str   string
 	size  uintptr
 	num   int64
+	// rect is the frame of a window or a view, or the place of a mouse event.
+	rect [4]float64
+	// pix is the pixels of a bitmap context or of an image, stride bytes a row.
+	pix          []byte
+	wide, stride int
 }
 
 // FakeHost is a Host that answers the calls the bridge makes. A setter
@@ -41,6 +46,17 @@ type FakeHost struct {
 	keep     [][]byte
 	swizzled bool
 	confirm  bool
+
+	globals map[string]*uintptr
+	offMain bool
+	// The screen in points, from its bottom left corner, and the pixels in one point.
+	screen, visible [4]float64
+	backing         float64
+	// The pointer in the points of the screen, and the keys that are down.
+	mouse [2]float64
+	flags uintptr
+	// fronts counts the windows that came to the front.
+	fronts uintptr
 }
 
 const (
@@ -61,7 +77,18 @@ func NewFakeHost() *FakeHost {
 		symNames: map[uintptr]string{},
 		singles:  map[string]uintptr{},
 		confirm:  true,
+		globals:  map[string]*uintptr{},
+		screen:   [4]float64{0, 0, 1440, 900},
+		visible:  [4]float64{0, 70, 1440, 805},
+		backing:  2,
 	}
+}
+
+// SetMainThread chooses whether the caller counts as the main thread. Off it, MainSend goes through the main queue.
+func (f *FakeHost) SetMainThread(on bool) {
+	f.mu.Lock()
+	f.offMain = !on
+	f.mu.Unlock()
 }
 
 // SetConfirm chooses whether a delivered notification is reported to the
@@ -152,15 +179,40 @@ func writeWords(fd uintptr, words ...uintptr) {
 func (f *FakeHost) Call(fnID uintptr, ints *[8]uintptr, floats *[4]float64, _ uintptr) uintptr {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	return f.call(fnID, ints, floats)
+}
+
+// call answers one C call. The caller holds the lock.
+func (f *FakeHost) call(fnID uintptr, ints *[8]uintptr, floats *[4]float64) uintptr {
 	switch fnID {
 	case fakeDlopen:
 		return 1
 	case fakeDlsym:
-		return f.intern(f.syms, f.symNames, goString(ints[1]))
+		name := goString(ints[1])
+		if strings.HasPrefix(name, "kCG") {
+			// A constant is a word that holds an object.
+			if f.globals[name] == nil {
+				w := f.text(name)
+				f.globals[name] = &w
+			}
+			return uintptr(unsafe.Pointer(f.globals[name]))
+		}
+		return f.intern(f.syms, f.symNames, name)
 	case fakeDlerror:
 		return 0
 	}
 	switch f.symNames[fnID] {
+	case "dispatch_sync_f":
+		// What mainCallStub does on a Mac: run the ccall and store its results.
+		c := (*ccall)(hostPointer(ints[1]))
+		iv := c.ints
+		var fv [4]float64
+		copy(fv[:], c.floats[:4])
+		c.ret = f.call(c.fn, &iv, &fv)
+		copy(c.floats[4:], fv[:])
+		return 0
+	case "CGColorSpaceCreateWithName", "CGBitmapContextCreate", "CGBitmapContextGetData", "CGBitmapContextGetBytesPerRow", "CGBitmapContextCreateImage":
+		return f.graphics(f.symNames[fnID], ints)
 	case "objc_getClass":
 		return f.classOf(goString(ints[0]))
 	case "sel_registerName":
@@ -198,6 +250,9 @@ func (f *FakeHost) send(self uintptr, sel string, args []uintptr, floats *[4]flo
 	case "release", "setSize:", "removeStatusItem:":
 		return 0
 	case "isMainThread":
+		if f.offMain {
+			return 0
+		}
 		return 1
 	case "initWithBytes:length:encoding:":
 		o.str = string(bytesAt(args[0], args[1]))
@@ -222,8 +277,11 @@ func (f *FakeHost) send(self uintptr, sel string, args []uintptr, floats *[4]flo
 		return n
 	case "numberWithDouble:":
 		n := f.object("NSNumber")
-		f.objs[n].num = int64(floats[0])
+		f.objs[n].num, f.objs[n].rect[0] = int64(floats[0]), floats[0]
 		return n
+	case "doubleValue":
+		floats[0] = o.rect[0]
+		return 0
 	case "longLongValue":
 		return uintptr(o.num)
 	case "sharedApplication", "systemStatusBar", "mainBundle", "defaultUserNotificationCenter":
@@ -295,6 +353,9 @@ func (f *FakeHost) send(self uintptr, sel string, args []uintptr, floats *[4]flo
 		arr := f.object("NSArray")
 		f.objs[arr].items = append([]uintptr(nil), o.items...)
 		return arr
+	}
+	if r, ok := f.window(o, self, sel, args, floats); ok {
+		return r
 	}
 	if name, ok := strings.CutPrefix(sel, "set"); ok && strings.Count(sel, ":") == 1 {
 		r, size := utf8.DecodeRuneInString(name)

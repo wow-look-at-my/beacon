@@ -24,7 +24,7 @@ tray menu / CLI ──HTTP (ack, silence, pause, ...)──> server
 | `internal/daemon` | Wires the parts, owns the listeners, the reload and the tick. |
 | `internal/client` | The API client: `ipc:<name>` (a go-ipc stream, `ipc.DialStream`) or HTTP(S). |
 | `internal/notify` | Desktop notifications. `New(kind)` picks beacon's own cards or the system's backend. |
-| `internal/popup` | The cards beacon draws itself: layout and painting in pure Go (`card.go`), one X11 window per card (`x11.go`). It knows nothing of alerts. |
+| `internal/popup` | The cards beacon draws itself: layout and painting in pure Go (`card.go`), one window per card behind the `backend` interface: X11 (`xserver.go`) or AppKit (`appkit.go`). It knows nothing of alerts. |
 | `internal/tray` | Follows one daemon, keeps the icon and menu current, pops and retracts notifications. The `UI` interface hides `fyne.io/systray`. |
 | `internal/install` | systemd user unit and XDG autostart on Linux, LaunchAgents on macOS. Templates in `templates/`. |
 | `cmd/beacon` | The CLI. One cobra command per file. |
@@ -68,7 +68,7 @@ beacon ships as one Actually Portable Executable, built with `GOOS=cosmo` and no
 | Host | Tray | Notifications |
 | --- | --- | --- |
 | Linux | `fyne.io/systray`: a StatusNotifierItem over D-Bus, pure Go (`systray.go`) | beacon's own cards on the X display (`notify/own.go`, `internal/popup`). With `--notifier system`, or with no X display: `org.freedesktop.Notifications` over D-Bus (`notify/dbus.go`) |
-| macOS | A native `NSStatusItem` with an `NSMenu`, made in-process through `internal/objc` (`menubar.go`). Apple Silicon only. | `NSUserNotificationCenter`, in-process (`notify/usernote.go`). Fallback: terminal-notifier, else `osascript` (`notify/mac.go`) |
+| macOS | A native `NSStatusItem` with an `NSMenu`, made in-process through `internal/objc` (`menubar.go`). Apple Silicon only. | beacon's own cards in AppKit panels (`popup/appkit.go`). With `--notifier system`, or where the bridge cannot run: `NSUserNotificationCenter`, in-process (`notify/usernote.go`), then terminal-notifier, else `osascript` (`notify/mac.go`) |
 
 ## Cards (`internal/popup`)
 
@@ -79,7 +79,7 @@ beacon ships as one Actually Portable Executable, built with `GOOS=cosmo` and no
 - **Without a compositor the cards are solid.** `xserver` looks for the `_NET_WM_CM_Sn` owner again and again, and the cards go faint when one starts.
 - `notify/own.go` moves a body part that ends in ` left` to the note of work that runs, and gives no button for the link. A click on the card opens it.
 - The design is in `design/card/`: a Claude design canvas, one `.dc.html` per board.
-- **`x11.go` talks to the X server through `github.com/jezek/xgb`, pure Go.** It stacks the cards down from the top right corner of the primary monitor, inside `_NET_WORKAREA`. A card with no room stays unmapped until one above it goes.
+- **`xserver.go` talks to the X server through `github.com/jezek/xgb`, pure Go.** It stacks the cards down from the top right corner of the primary monitor, inside `_NET_WORKAREA`. A card with no room stays unmapped until one above it goes.
 - **A card redraws in place.** The tray sends each change of an alert that is on screen to a notifier that is a `notify.Updater`. That is how a progress bar moves.
 - **A card with a time shows a countdown strip** along its bottom edge, in the solid accent color. `Display.poll` runs the clock and repaints only when the strip moves by a pixel. The ticker runs at `frameEvery` while a countdown runs on the screen, else at `pollEvery`. A card with no room loses no time.
 - **The pointer on a card holds it.** Ctrl does not matter. The clock stops and the strip goes back to full. When the pointer leaves, the card gets a fresh countdown of `HoverLinger`.
@@ -87,6 +87,17 @@ beacon ships as one Actually Portable Executable, built with `GOOS=cosmo` and no
 - **An expired alert with a show time keeps its card.** On a notifier that is a `notify.SelfTimer`, the tray forgets it and does not retract it. The card ends on its own clock. Every other resolve retracts.
 - **Scale** comes from `BEACON_SCALE`, else from `Xft.dpi`. The fonts are the Go fonts, compiled in.
 - The X11 tests start a private `Xvfb` and click through XTEST.
+
+### Cards on macOS (`popup/appkit.go`)
+
+- **The Display counts pixels from the top left. AppKit counts points from the bottom left.** `appkit.points` and `appkit.pointer` convert. The fonts get the pixels in one point as their scale. A card is the same size in points as on Linux and sharp on a Retina screen.
+- **A card is one borderless `NSPanel` with the non-activating style.** A click on it does not make beacon the active application. It has no shadow, sits at the status window level and joins every Space. `setIgnoresMouseEvents:` is the empty input region of X11.
+- **Every window call goes to the main thread** through `objc.MainSend`: `dispatch_sync_f` on the main queue, with `mainCallStub` as the work function. A caller that is the main thread calls directly. That is the case before the AppKit loop runs.
+- **Paint** copies the `image.RGBA` into a CoreGraphics bitmap in sRGB, makes a `CGImage`. It hands it to the view as an `NSImage` of the card's size in points.
+- **The mouse.** The view is `BeaconCardView`, an `NSImageView` subclass. `cardMouseStub` is each of its mouse methods and writes the event to a pipe, as `actionStub` does. Only the left button clicks, as on X11. Ctrl with a left click reaches the view as `mouseDown:`, because the view has no menu. A right click, or a click with multiple fingers, comes as `rightMouseDown:`, which the view does not take.
+- **A panel that shows sends itself an expose input.** AppKit has no Expose event, and the Display paints a window only while it shows.
+- **The screen is read again every `screenEvery`.** The stack moves when the first screen or the Dock changes. The pixels in one point stay as they were at the start.
+- The tests run on `objc.FakeHost` off a Mac. On a Mac they run in a child process against real panels and send real `NSEvent` objects to the view.
 
 ## The Objective-C bridge (`internal/objc`)
 

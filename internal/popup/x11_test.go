@@ -2,6 +2,7 @@ package popup
 
 import (
 	"image"
+	"runtime"
 	"testing"
 	"time"
 
@@ -250,6 +251,9 @@ func TestACardWithNoRoomWaits(t *testing.T) {
 }
 
 func TestOpenNeedsADisplay(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("a Mac draws the cards in AppKit panels and needs no X display")
+	}
 	t.Setenv("DISPLAY", "")
 	_, err := Open()
 	require.ErrorContains(t, err, "DISPLAY is not set")

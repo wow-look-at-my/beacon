@@ -8,6 +8,7 @@ import (
 	"image"
 	"log/slog"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,8 +45,16 @@ type xserver struct {
 	doneOnce sync.Once
 }
 
-// Open connects to the X server that DISPLAY names.
+// Open makes the display of the host: AppKit panels on macOS, X11 windows elsewhere.
 func Open() (*Display, error) {
+	if runtime.GOOS == "darwin" {
+		return openAppKit()
+	}
+	return openX()
+}
+
+// openX connects to the X server that DISPLAY names.
+func openX() (*Display, error) {
 	if os.Getenv("DISPLAY") == "" {
 		return nil, errors.New("DISPLAY is not set, so there is no X server to draw on")
 	}
@@ -178,33 +187,13 @@ const compositorEvery = 2 * time.Second
 
 // watch polls the pointer until the connection ends. The display sets the pace.
 func (x *xserver) watch(d *Display) {
-	period := pollEvery
-	t := time.NewTicker(period)
-	defer t.Stop()
 	looked := time.Now()
-	for {
-		select {
-		case <-x.done:
-			return
-		case <-t.C:
-		}
+	d.follow(x.done, func() {
 		if time.Since(looked) >= compositorEvery {
 			x.checkCompositor()
 			looked = time.Now()
 		}
-		if err := d.poll(); err != nil {
-			select {
-			case <-x.done:
-				return
-			default:
-				slog.Error("follow the pointer for the cards", "err", err)
-			}
-		}
-		if next := d.pace(); next != period {
-			period = next
-			t.Reset(period)
-		}
-	}
+	})
 }
 
 func (x *xserver) end() { x.doneOnce.Do(func() { close(x.done) }) }

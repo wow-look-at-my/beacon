@@ -64,14 +64,8 @@ func New(kind string) (Notifier, error) {
 	case KindSystem:
 		return newSystem()
 	case KindOwn:
-		if runtime.GOOS != "linux" {
-			return nil, fmt.Errorf("beacon draws its own cards on Linux only; use --notifier %s on %s", KindSystem, runtime.GOOS)
-		}
 		return newOwn()
 	case KindAuto, "":
-		if runtime.GOOS != "linux" {
-			return newSystem()
-		}
 		n, err := newOwn()
 		if err == nil {
 			return n, nil

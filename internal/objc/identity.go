@@ -108,11 +108,11 @@ type method struct {
 	imp   uintptr
 }
 
-// newClass registers a subclass of NSObject and returns one instance.
-func newClass(name string, methods []method) (ID, error) {
+// subclass registers a subclass of super.
+func subclass(super, name string, methods []method) (ID, error) {
 	var p runtime.Pinner
 	defer p.Unpin()
-	cls := call(fn.allocateClassPair, nil, Class("NSObject"), cstring(&p, name), 0)
+	cls := call(fn.allocateClassPair, nil, Class(super), cstring(&p, name), 0)
 	if cls == 0 {
 		return 0, fmt.Errorf("objc: cannot make the class %s", name)
 	}
@@ -122,6 +122,15 @@ func newClass(name string, methods []method) (ID, error) {
 		}
 	}
 	call(fn.registerClassPair, nil, cls)
+	return cls, nil
+}
+
+// newClass registers a subclass of NSObject and returns one instance.
+func newClass(name string, methods []method) (ID, error) {
+	cls, err := subclass("NSObject", name, methods)
+	if err != nil {
+		return 0, err
+	}
 	obj := Send(Send(cls, "alloc"), "init")
 	if obj == 0 {
 		return 0, fmt.Errorf("objc: cannot make an instance of %s", name)
