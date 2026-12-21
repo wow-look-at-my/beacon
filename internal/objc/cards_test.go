@@ -154,6 +154,42 @@ func TestFakeScreenAndPointer(t *testing.T) {
 	assert.Zero(t, d.send(d.class("NSEvent"), "modifierFlags"))
 
 	assert.Equal(t, d.send(d.class("NSColor"), "clearColor"), d.send(d.class("NSColor"), "clearColor"))
+
+	floats := func(obj uintptr, sel string, fv [4]float64, args ...uintptr) uintptr {
+		iv := [8]uintptr{obj, d.sel(sel)}
+		copy(iv[2:], args)
+		return d.f.Call(d.msgSend, &iv, &fv, 0)
+	}
+	panel := floats(d.send(d.class("NSPanel"), "alloc"), "initWithContentRect:styleMask:backing:defer:", [4]float64{1, 2, 30, 40}, 128, 2, 0)
+	assert.EqualValues(t, 128, d.send(panel, "styleMask"))
+	assert.Equal(t, [4]float64{1, 2, 30, 40}, float(panel, "frame"))
+	floats(panel, "setFrame:display:", [4]float64{5, 6, 7, 8}, 1)
+	assert.Equal(t, [4]float64{5, 6, 7, 8}, float(panel, "frame"))
+	assert.Zero(t, d.send(panel, "isVisible"))
+	d.send(panel, "orderFrontRegardless")
+	assert.EqualValues(t, 1, d.send(panel, "isVisible"))
+	d.send(panel, "close")
+	assert.Zero(t, d.send(panel, "isVisible"))
+	view := floats(d.send(d.class("NSView"), "alloc"), "initWithFrame:", [4]float64{0, 0, 30, 40})
+	assert.Equal(t, [4]float64{0, 0, 30, 40}, float(view, "frame"))
+	ev := floats(d.class("NSEvent"), "mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:", [4]float64{3, 4})
+	assert.NotZero(t, ev)
+	assert.Zero(t, d.send(view, "mouseDown:", ev), "a view of another class reports no mouse")
+
+	space := d.call(d.sym("CGColorSpaceCreateWithName"), 1)
+	ctx := d.call(d.sym("CGBitmapContextCreate"), 0, 2, 2, 8, 0, space, 1)
+	stride := d.call(d.sym("CGBitmapContextGetBytesPerRow"), ctx)
+	assert.EqualValues(t, 2*4+fakeRowPad, stride)
+	mem := Bytes(d.call(d.sym("CGBitmapContextGetData"), ctx), int(stride)*2)
+	mem[0], mem[stride] = 7, 9
+	img := d.call(d.sym("CGBitmapContextCreateImage"), ctx)
+	wide, pix := d.f.Image(img)
+	assert.Equal(t, 2, wide)
+	assert.Equal(t, []byte{7, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0}, pix)
+	picture := floats(d.send(d.class("NSImage"), "alloc"), "initWithCGImage:size:", [4]float64{1, 1}, img)
+	assert.Equal(t, img, d.send(picture, "cgImage"))
+	assert.Zero(t, d.call(d.sym("CGContextRelease"), ctx))
+
 	d.f.SetMainThread(false)
 	assert.Zero(t, d.send(d.class("NSThread"), "isMainThread"))
 	assert.Zero(t, d.call(d.sym("CGBitmapContextGetData"), 0xdead))

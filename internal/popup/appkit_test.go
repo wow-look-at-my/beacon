@@ -24,19 +24,21 @@ type macRig struct {
 	a *appkit
 }
 
-// inChild runs the calling test in a child process first on a Mac, so a
-// fault inside AppKit fails the test with a crash report. It reports whether
-// the caller is that parent and is done.
-func inChild(t *testing.T) bool {
+// childFirst runs the calling test in a child process first on a Mac, so a
+// fault inside AppKit fails the test with a crash report. The test then runs
+// in this process too, where its coverage counts.
+func childFirst(t *testing.T) {
 	if fakeHost != nil {
-		return false
+		return
 	}
-	if os.Getenv(appKitChildEnv) == "" {
-		objctest.Child(t, t.Name(), appKitChildEnv, "1")
-		return true
+	if os.Getenv(appKitChildEnv) != "" {
+		require.NoError(t, objctest.ReportAborts())
+		return
 	}
-	require.NoError(t, objctest.ReportAborts())
-	return false
+	objctest.Child(t, t.Name(), appKitChildEnv, "1")
+	if t.Failed() {
+		t.FailNow()
+	}
 }
 
 func newMacRig(t *testing.T) *macRig {
@@ -151,9 +153,7 @@ func (r *macRig) hit(id string, i int) image.Point {
 // TestAppKitCardIsAnExactPanelInTheTopRightCorner shows one card through
 // AppKit and asks AppKit what it holds.
 func TestAppKitCardIsAnExactPanelInTheTopRightCorner(t *testing.T) {
-	if inChild(t) {
-		return
-	}
+	childFirst(t)
 	r := newMacRig(t)
 	require.NoError(t, r.d.Show("q", question, 0))
 	card := Layout(question, r.d.fonts, false)
@@ -198,9 +198,7 @@ func TestAppKitCardIsAnExactPanelInTheTopRightCorner(t *testing.T) {
 }
 
 func TestAppKitCardOpensUnderCtrlAndTakesClicks(t *testing.T) {
-	if inChild(t) {
-		return
-	}
+	childFirst(t)
 	r := newMacRig(t)
 	require.NoError(t, r.d.Show("q", question, 0))
 	closed := r.frame("q")
