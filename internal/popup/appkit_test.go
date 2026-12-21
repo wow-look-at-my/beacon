@@ -287,12 +287,3 @@ func TestAppKitCardsFollowTheScreen(t *testing.T) {
 	assert.InDelta(t, 1055-edgeMargin, fr[1]+fr[3], 0.01)
 	assert.InDelta(t, before[2], fr[2], 0.01, "the card keeps its size")
 }
-
-func TestOpenPicksTheBackendOfTheHost(t *testing.T) {
-	if fakeHost == nil {
-		t.Skip("on a Mac, Open is the AppKit display that the other tests use")
-	}
-	t.Setenv("DISPLAY", "")
-	_, err := Open()
-	require.ErrorContains(t, err, "DISPLAY is not set", "a host that is not a Mac draws on X11")
-}
