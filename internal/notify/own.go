@@ -4,6 +4,7 @@ package notify
 
 import (
 	"image/color"
+	"runtime"
 	"strings"
 	"time"
 
@@ -44,7 +45,12 @@ func newOwn() (Notifier, error) {
 	return n, nil
 }
 
-func (n *ownNotifier) Describe() string { return "cards that beacon draws on the X display" }
+func (n *ownNotifier) Describe() string {
+	if runtime.GOOS == "darwin" {
+		return "cards that beacon draws in its own panels"
+	}
+	return "cards that beacon draws on the X display"
+}
 
 func (n *ownNotifier) Actions() <-chan Action { return n.actions }
 

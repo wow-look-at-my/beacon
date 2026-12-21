@@ -30,6 +30,91 @@ TEXT ·callOnStack(SB),NOSPLIT,$0-8
 	BL	(R12)
 	MOVD	R20, RSP
 	MOVD	R0, 136(R19)
+	FMOVD	F0, 104(R19)
+	FMOVD	F1, 112(R19)
+	FMOVD	F2, 120(R19)
+	FMOVD	F3, 128(R19)
+	RET
+
+// void mainCallStub(void *c)
+//
+// The work function that MainSend gives to dispatch_sync_f. libdispatch calls
+// it on the main thread as plain C, with a ccall. It runs that call on the
+// stack of the main thread and stores the results. It loads no Go variable,
+// so it does not touch R27.
+TEXT ·mainCallStub(SB),NOSPLIT|NOFRAME,$0
+	SUB	$32, RSP
+	MOVD	R19, 0(RSP)
+	MOVD	R29, 8(RSP)
+	MOVD	R30, 16(RSP)
+	MOVD	R0, R19
+	MOVD	0(R19), R12
+	MOVD	8(R19), R0
+	MOVD	16(R19), R1
+	MOVD	24(R19), R2
+	MOVD	32(R19), R3
+	MOVD	40(R19), R4
+	MOVD	48(R19), R5
+	MOVD	56(R19), R6
+	MOVD	64(R19), R7
+	FMOVD	72(R19), F0
+	FMOVD	80(R19), F1
+	FMOVD	88(R19), F2
+	FMOVD	96(R19), F3
+	BL	(R12)
+	MOVD	R0, 136(R19)
+	FMOVD	F0, 104(R19)
+	FMOVD	F1, 112(R19)
+	FMOVD	F2, 120(R19)
+	FMOVD	F3, 128(R19)
+	MOVD	0(RSP), R19
+	MOVD	8(RSP), R29
+	MOVD	16(RSP), R30
+	ADD	$32, RSP
+	RET
+
+// func mainCallStubAddr() uintptr
+TEXT ·mainCallStubAddr(SB),NOSPLIT,$0-8
+	MOVD	$·mainCallStub(SB), R0
+	MOVD	R0, ret+0(FP)
+	RET
+
+// void cardMouseStub(id self, SEL _cmd, NSEvent *event)
+//
+// Every mouse method of the card view. It writes 32 bytes to the card pipe:
+// the selector, the view, then the x and the y of the event in the window.
+TEXT ·cardMouseStub(SB),NOSPLIT|NOFRAME,$0
+	SUB	$64, RSP
+	MOVD	R29, 32(RSP)
+	MOVD	R30, 40(RSP)
+	MOVD	R27, 48(RSP)
+	MOVD	R1, 0(RSP)
+	MOVD	R0, 8(RSP)
+	MOVD	R2, R0
+	MOVD	·stubSelLocation(SB), R1
+	MOVD	·stubMsgSend(SB), R12
+	BL	(R12)
+	FMOVD	F0, 16(RSP)
+	FMOVD	F1, 24(RSP)
+	MOVD	·stubCardFD(SB), R0
+	MOVD	RSP, R1
+	MOVD	$32, R2
+	MOVD	·stubWrite(SB), R12
+	BL	(R12)
+	MOVD	32(RSP), R29
+	MOVD	40(RSP), R30
+	MOVD	48(RSP), R27
+	ADD	$64, RSP
+	RET
+
+// func cardStubAddrs() (mouse, yes uintptr)
+//
+// The card view answers YES with notePresentStub.
+TEXT ·cardStubAddrs(SB),NOSPLIT,$0-16
+	MOVD	$·cardMouseStub(SB), R0
+	MOVD	R0, mouse+0(FP)
+	MOVD	$·notePresentStub(SB), R0
+	MOVD	R0, yes+8(FP)
 	RET
 
 // void actionStub(id self, SEL _cmd, id sender)

@@ -1,6 +1,6 @@
 // Package popup draws beacon's own notification cards and shows them in
-// plain X11 windows. A window is exactly as large as its card, so a click
-// beside a card reaches what is under it.
+// plain windows: X11 windows, or AppKit panels on macOS. A window is exactly
+// as large as its card, so a click beside a card reaches what is under it.
 package popup
 
 import (

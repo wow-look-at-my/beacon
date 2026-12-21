@@ -17,3 +17,7 @@ func bundleIDStubAddr() uintptr { return 0 }
 func exceptionStubAddr() uintptr { return 0 }
 
 func noteStubAddrs() (activated, delivered, present uintptr) { return 0, 0, 0 }
+
+func mainCallStubAddr() uintptr { return 0 }
+
+func cardStubAddrs() (mouse, yes uintptr) { return 0, 0 }

@@ -7,6 +7,7 @@ package objc
 import (
 	"encoding/binary"
 	"hash/fnv"
+	"math"
 	"strings"
 	"sync"
 	"syscall"
@@ -22,6 +23,11 @@ type fakeObject struct {
 	str   string
 	size  uintptr
 	num   int64
+	// rect is the frame of a window or a view, or the place of a mouse event.
+	rect [4]float64
+	// pix is the pixels of a bitmap context or of an image, stride bytes a row.
+	pix           []byte
+	wide, stride  int
 }
 
 // FakeHost is a Host that answers the calls the bridge makes. A setter
@@ -41,7 +47,20 @@ type FakeHost struct {
 	keep     [][]byte
 	swizzled bool
 	confirm  bool
+
+	globals map[string]*uintptr
+	offMain bool
+	// The screen in points, from its bottom left corner, and the pixels in one point.
+	screen, visible [4]float64
+	backing         float64
+	// The pointer in the points of the screen, and the keys that are down.
+	mouse [2]float64
+	flags uintptr
+	// fronts counts the windows that came to the front.
+	fronts uintptr
 }
+
+const fakeRowPad = 16
 
 const (
 	fakeDlopen = iota + 1
@@ -61,7 +80,46 @@ func NewFakeHost() *FakeHost {
 		symNames: map[uintptr]string{},
 		singles:  map[string]uintptr{},
 		confirm:  true,
+		globals:  map[string]*uintptr{},
+		screen:   [4]float64{0, 0, 1440, 900},
+		visible:  [4]float64{0, 70, 1440, 805},
+		backing:  2,
 	}
+}
+
+// SetMainThread chooses whether the caller counts as the main thread. Off it, MainSend goes through the main queue.
+func (f *FakeHost) SetMainThread(on bool) {
+	f.mu.Lock()
+	f.offMain = !on
+	f.mu.Unlock()
+}
+
+// SetScreen sets the frame of the first screen, the part that the menu bar
+// and the Dock leave free, and the pixels in one point.
+func (f *FakeHost) SetScreen(frame, visible [4]float64, backing float64) {
+	f.mu.Lock()
+	f.screen, f.visible, f.backing = frame, visible, backing
+	f.mu.Unlock()
+}
+
+// SetPointer puts the pointer at a point of the screen, with Ctrl down or up.
+func (f *FakeHost) SetPointer(x, y float64, ctrl bool) {
+	f.mu.Lock()
+	f.mouse, f.flags = [2]float64{x, y}, 0
+	if ctrl {
+		f.flags = ModifierControl
+	}
+	f.mu.Unlock()
+}
+
+func (f *FakeHost) Image(img uintptr) (wide int, pix []byte) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	o := f.objs[img]
+	if o == nil {
+		return 0, nil
+	}
+	return o.wide, append([]byte(nil), o.pix...)
 }
 
 // SetConfirm chooses whether a delivered notification is reported to the
@@ -152,15 +210,68 @@ func writeWords(fd uintptr, words ...uintptr) {
 func (f *FakeHost) Call(fnID uintptr, ints *[8]uintptr, floats *[4]float64, _ uintptr) uintptr {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	return f.call(fnID, ints, floats)
+}
+
+// call answers one C call. The caller holds the lock.
+func (f *FakeHost) call(fnID uintptr, ints *[8]uintptr, floats *[4]float64) uintptr {
 	switch fnID {
 	case fakeDlopen:
 		return 1
 	case fakeDlsym:
-		return f.intern(f.syms, f.symNames, goString(ints[1]))
+		name := goString(ints[1])
+		if strings.HasPrefix(name, "kCG") {
+			// A constant is a word that holds an object.
+			if f.globals[name] == nil {
+				w := f.text(name)
+				f.globals[name] = &w
+			}
+			return uintptr(unsafe.Pointer(f.globals[name]))
+		}
+		return f.intern(f.syms, f.symNames, name)
 	case fakeDlerror:
 		return 0
 	}
 	switch f.symNames[fnID] {
+	case "dispatch_sync_f":
+		// What mainCallStub does on a Mac: run the ccall and store its results.
+		c := (*ccall)(hostPointer(ints[1]))
+		iv := c.ints
+		var fv [4]float64
+		copy(fv[:], c.floats[:4])
+		c.ret = f.call(c.fn, &iv, &fv)
+		copy(c.floats[4:], fv[:])
+		return 0
+	case "CGColorSpaceCreateWithName":
+		return f.object("CGColorSpace")
+	case "CGBitmapContextCreate":
+		ctx := f.object("CGContext")
+		o := f.objs[ctx]
+		o.wide, o.stride = int(ints[1]), int(ints[1])*4+fakeRowPad
+		o.pix = make([]byte, o.stride*int(ints[2]))
+		return ctx
+	case "CGBitmapContextGetData":
+		if o := f.objs[ints[0]]; o != nil && len(o.pix) > 0 {
+			return uintptr(unsafe.Pointer(&o.pix[0]))
+		}
+		return 0
+	case "CGBitmapContextGetBytesPerRow":
+		if o := f.objs[ints[0]]; o != nil {
+			return uintptr(o.stride)
+		}
+		return 0
+	case "CGBitmapContextCreateImage":
+		o := f.objs[ints[0]]
+		if o == nil {
+			return 0
+		}
+		img := f.object("CGImage")
+		i := f.objs[img]
+		i.wide, i.stride = o.wide, o.wide*4
+		for row := 0; row+o.stride <= len(o.pix); row += o.stride {
+			i.pix = append(i.pix, o.pix[row:row+i.stride]...)
+		}
+		return img
 	case "objc_getClass":
 		return f.classOf(goString(ints[0]))
 	case "sel_registerName":
@@ -198,7 +309,65 @@ func (f *FakeHost) send(self uintptr, sel string, args []uintptr, floats *[4]flo
 	case "release", "setSize:", "removeStatusItem:":
 		return 0
 	case "isMainThread":
+		if f.offMain {
+			return 0
+		}
 		return 1
+	case "screens":
+		arr := f.object("NSArray")
+		f.objs[arr].items = []uintptr{f.single("NSScreen.first", "NSScreen")}
+		return arr
+	case "objectAtIndex:":
+		if int(args[0]) >= len(o.items) {
+			return 0
+		}
+		return o.items[args[0]]
+	case "frame":
+		*floats = o.rect
+		if o.class == "NSScreen" {
+			*floats = f.screen
+		}
+		return 0
+	case "visibleFrame":
+		*floats = f.visible
+		return 0
+	case "backingScaleFactor":
+		floats[0] = f.backing
+		return 0
+	case "mouseLocation":
+		floats[0], floats[1] = f.mouse[0], f.mouse[1]
+		return 0
+	case "modifierFlags":
+		return f.flags
+	case "initWithContentRect:styleMask:backing:defer:":
+		o.rect, o.props["styleMask"] = *floats, args[0]
+		return self
+	case "initWithFrame:", "initWithRect:options:owner:userInfo:":
+		o.rect = *floats
+		return self
+	case "setFrame:display:":
+		o.rect = *floats
+		return 0
+	case "orderFrontRegardless":
+		f.fronts++
+		o.props["visible"], o.props["front"] = 1, f.fronts
+		return 0
+	case "orderOut:", "close":
+		o.props["visible"] = 0
+		return 0
+	case "isVisible":
+		return o.props["visible"]
+	case "layer":
+		if o.props["layer"] == 0 {
+			o.props["layer"] = f.object("CALayer")
+		}
+		return o.props["layer"]
+	case "clearColor":
+		return f.single("NSColor.clear", "NSColor")
+	case "mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:":
+		ev := f.object("NSEvent")
+		f.objs[ev].rect = *floats
+		return ev
 	case "initWithBytes:length:encoding:":
 		o.str = string(bytesAt(args[0], args[1]))
 		return self
@@ -295,6 +464,13 @@ func (f *FakeHost) send(self uintptr, sel string, args []uintptr, floats *[4]flo
 		arr := f.object("NSArray")
 		f.objs[arr].items = append([]uintptr(nil), o.items...)
 		return arr
+	}
+	if _, mouse := cardSelectors[sel]; mouse && o.class == "BeaconCardView" {
+		// What cardMouseStub does on a Mac.
+		if ev := f.objs[args[0]]; ev != nil {
+			writeWords(stubCardFD, f.sels[sel], self, uintptr(math.Float64bits(ev.rect[0])), uintptr(math.Float64bits(ev.rect[1])))
+		}
+		return 0
 	}
 	if name, ok := strings.CutPrefix(sel, "set"); ok && strings.Count(sel, ":") == 1 {
 		r, size := utf8.DecodeRuneInString(name)

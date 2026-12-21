@@ -322,6 +322,47 @@ func (d *Display) count(p image.Point, now time.Time) {
 	}
 }
 
+// follow polls until done closes. each runs before every poll.
+func (d *Display) follow(done <-chan struct{}, each func()) {
+	period := pollEvery
+	t := time.NewTicker(period)
+	defer t.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-t.C:
+		}
+		each()
+		if err := d.poll(); err != nil {
+			select {
+			case <-done:
+				return
+			default:
+				slog.Error("follow the pointer for the cards", "err", err)
+			}
+		}
+		if next := d.pace(); next != period {
+			period = next
+			t.Reset(period)
+		}
+	}
+}
+
+// setArea moves the stack to another part of the screen.
+func (d *Display) setArea(area image.Rectangle) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if area == d.area {
+		return
+	}
+	d.area = area
+	d.arrange()
+	if err := d.b.settle(); err != nil {
+		slog.Error("move the cards", "err", err)
+	}
+}
+
 // pace is how long the caller waits before the next poll: a short frame while
 // a countdown runs on the screen, else pollEvery.
 func (d *Display) pace() time.Duration {

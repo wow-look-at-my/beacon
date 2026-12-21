@@ -91,15 +91,6 @@ func hostDL() (dlopen, dlsym, dlerror uintptr, ok bool) {
 	return lib.dlopen, lib.dlsym, lib.dlerror, true
 }
 
-// ccall is one C call. callOnStack in call_arm64.s knows the offsets.
-type ccall struct {
-	fn     uintptr
-	ints   [8]uintptr
-	floats [8]float64
-	ret    uintptr
-	stack  uintptr
-}
-
 func callOnStack(c *ccall)
 
 // actionStubAddr returns the address of actionStub, a method in call_arm64.s that only AppKit calls.
@@ -110,6 +101,11 @@ func bundleIDStubAddr() uintptr
 func exceptionStubAddr() uintptr
 
 func noteStubAddrs() (activated, delivered, present uintptr)
+
+// mainCallStubAddr returns the function that runs a ccall for libdispatch.
+func mainCallStubAddr() uintptr
+
+func cardStubAddrs() (mouse, yes uintptr)
 
 //go:linkname runtimeEntersyscall runtime.entersyscall
 func runtimeEntersyscall()
@@ -130,5 +126,6 @@ func rawCall(fn uintptr, ints *[8]uintptr, floats *[4]float64, stack uintptr) ui
 	c := ccall{fn: fn, ints: *ints, stack: stack}
 	copy(c.floats[:], floats[:])
 	invoke(&c)
+	copy(floats[:], c.floats[4:])
 	return c.ret
 }
