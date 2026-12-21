@@ -26,8 +26,8 @@ type fakeObject struct {
 	// rect is the frame of a window or a view, or the place of a mouse event.
 	rect [4]float64
 	// pix is the pixels of a bitmap context or of an image, stride bytes a row.
-	pix           []byte
-	wide, stride  int
+	pix          []byte
+	wide, stride int
 }
 
 // FakeHost is a Host that answers the calls the bridge makes. A setter
